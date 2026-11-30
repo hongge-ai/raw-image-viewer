@@ -3,6 +3,10 @@ name: Publish Extension
 env:
   NODE_VERSION: ${{ vars.RAW_IMAGE_VIEWER_NODE_VERSION || '22.x' }}
 
+# The release step writes the GitHub release and uploads the package to it.
+permissions:
+  contents: write
+
 on:
   push:
     tags:
@@ -48,7 +52,7 @@ jobs:
       run: vsce package --out raw-image-viewer-${{ steps.get_version.outputs.version }}.vsix
     
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
