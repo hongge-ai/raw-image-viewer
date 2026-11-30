@@ -6,6 +6,8 @@
 
 # === 核心运行文件 ===
 !package.json
+!package.nls.json
+!package.nls.zh-cn.json
 !README.md
 !LICENSE
 

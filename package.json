@@ -2,13 +2,13 @@
   "name": "raw-image-viewer",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "0.0.6",
-  "publisher": "YoungHong1992",
+  "version": "0.1.0",
+  "publisher": "hongge-ai",
   "engines": {
     "vscode": "^1.91.0"
   },
   "repository": {
-    "github": "https://github.com/YoungHong1992/raw-image-viewer"
+    "github": "https://github.com/hongge-ai/raw-image-viewer"
   },
   "categories": [
     "Other"

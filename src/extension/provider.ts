@@ -57,9 +57,16 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
 
     const mediaBuildPath = vscode.Uri.joinPath(this._context.extensionUri, 'dist', 'webview');
 
+    // The webview fetches the document and its sibling files itself, so the
+    // document's folder has to be loadable as well.
+    const resourceRoots = [mediaBuildPath];
+    if (document.uri.scheme === 'file') {
+      resourceRoots.push(vscode.Uri.joinPath(document.uri, '..'));
+    }
+
     webviewPanel.webview.options = {
       enableScripts: true,
-      localResourceRoots: [mediaBuildPath]
+      localResourceRoots: resourceRoots
     };
     
     webviewPanel.webview.html = await this.getHtmlForWebview(webviewPanel.webview);
@@ -105,10 +112,10 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
     switch (message.type) {
       case 'ready':
         this.postMessage(panel, 'init', {
-          value: document.documentData,
-          editable: false,
-          locale: vscode.env.language,
-          fileName: document.uri.fsPath.split(/[\\/]/).pop() ?? document.uri.path.split('/').pop() ?? ''
+          fileName: document.uri.fsPath.split(/[\\/]/).pop() ?? document.uri.path.split('/').pop() ?? '',
+          size: document.documentData.byteLength,
+          uri: panel.webview.asWebviewUri(document.uri).toString(),
+          locale: vscode.env.language
         });
         return;
         

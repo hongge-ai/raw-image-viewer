@@ -10,12 +10,14 @@ export interface WebviewMessage {
 export interface InitMessage extends WebviewMessage {
   type: 'init';
   body: {
-    value: Uint8Array;
-    editable: boolean;
+    /** Basename of the file this editor was opened with. */
+    fileName: string;
+    /** Size in bytes; the filename heuristics need it before the fetch resolves. */
+    size: number;
+    /** Webview URI of the file. The webview fetches the bytes itself. */
+    uri: string;
     /** VS Code UI language (e.g. "en", "en-us", "zh-cn") */
     locale?: string;
-    /** File basename for heuristics and UI defaults */
-    fileName?: string;
   };
 }
 
