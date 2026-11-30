@@ -108,7 +108,7 @@ parseName 推断格式 → raw.ts 切出采样 → WebGL2 渲染
 | --- | --- | --- |
 | `extension.ts` | 注册命令、配置变化时提示重载 | 增删命令要同步 `package.json` 的 `contributes.commands` 和 `package.nls*.json` |
 | `provider.ts` | 自定义编辑器；`listSiblings` 列同目录文件 | 改消息协议要同步 `webview/src/vscode.ts` |
-| `document.ts` | 读文件字节，提供 `documentData` | — |
+| `document.ts` | 只 `stat` 文件大小，**不读内容**；字节由 webview 自己 `fetch` | 不要加回 `readFile`，那是把 16 MB 帧读两遍 |
 
 ### Shared 层
 
@@ -118,6 +118,7 @@ parseName 推断格式 → raw.ts 切出采样 → WebGL2 渲染
 ### Webview 层
 
 - `core/` 是纯函数，可以脱离浏览器测试；不要在这里引入 DOM 或 React。
+- 内存策略：只有当前、对照（A/B）和最近 3 个看过的场景保留解码字节，更早的由 `core/retention.ts` 释放，切回去时重新读。新增持有大缓冲的地方要跟着这条规则走。
 - `engine/renderer.ts` 的两趟渲染：第一趟把原始字节解码成线性 RGB，第二趟做显示变换（曝光、gamma、伪彩、过曝标记）。只有改变图像本身参数的改动才需要重跑第一趟。
 - `ui/Panel.tsx` 是检查面板，参数最多；`ui/Viewer.tsx` 负责缩放、平移、像素读数。
 - 界面文案**不得硬编码**，一律进 `i18n.ts`；`core/` 与 `engine/` 只返回消息键（`{key, params}` 或 `AppError`）。
@@ -153,9 +154,12 @@ npm run lint
 | 层级 | 命令 | 覆盖 | 环境 |
 | --- | --- | --- | --- |
 | 单元 | `npm run test:unit` | `src/test/unit/` 下的纯逻辑 | Node，最快 |
+| Webview 单元 | `npm run test:webview` | `webview/src/core/` 的纯函数：命名解析、行字节数、MIPI 位序、色阶、白平衡、缓存淘汰 | Vitest，毫秒级 |
 | Webview E2E | `npm run test:e2e:webview` | 启动、文件序列、对比、语言、格式校验 | Playwright + 构建产物 |
 | VS Code E2E | `npm run test:e2e:vscode` | 真实 VS Code 窗口中的自定义编辑器 | 需先 `npm run compile` |
 | 集成 | `npm run test:integration` | 激活、命令、文档加载 | VS Code 测试宿主 |
+
+`npm test` 串起编译、lint、两套单元测试和版本规则测试；E2E 需要真实浏览器或 VS Code，单独跑。
 
 `webview/e2e/helpers/webview.js` 里的 `openWebview()` 模拟宿主：拦截 `.raw` 请求返回构造的字节，再发 `init` 消息。新增用例优先复用它。
 

@@ -3,6 +3,7 @@ import type { DragEvent } from 'react';
 import { isYuv } from './core/layout';
 import { classify, interpretRaw } from './core/parseName';
 import { DEFAULT_DISPLAY } from './core/types';
+import { entriesToRelease } from './core/retention';
 import type { DisplayParams, RawFormat } from './core/types';
 import type { FileEntry, Loaded } from './fileEntry';
 import { setAppLocale, useI18n } from './i18nContext';
@@ -17,6 +18,9 @@ import { onHostInit, vscode } from './vscode';
 import type { HostInit } from './vscode';
 
 const byName = (a: FileEntry, b: FileEntry) => a.name.localeCompare(b.name, undefined, { numeric: true });
+
+/** Recently shown files kept decoded beyond the two on screen. */
+const KEEP_RECENT = 3;
 
 const nextId = (() => {
   let counter = 0;
@@ -105,6 +109,8 @@ export default function App() {
   const filePicker = useRef<HTMLInputElement>(null);
   const folderPicker = useRef<HTMLInputElement>(null);
   const loading = useRef(new Set<string>());
+  /** File ids in the order they were last shown, most recent first. */
+  const useOrder = useRef<string[]>([]);
 
   const current = files.find(entry => entry.id === currentId) ?? null;
   const frame = useFrame(current, display);
@@ -223,6 +229,8 @@ export default function App() {
     setAppLocale(init.locale);
     const entries = init.siblings.map(file => makeEntry(file.name, file.size, { uri: file.uri }));
     if (!entries.length) entries.push(makeEntry(init.fileName, init.size, { uri: init.uri }));
+    // A new folder means new ids; the old ones would only grow the recent list.
+    useOrder.current = [];
     setFiles(entries.sort(byName));
     // The file the editor was opened with is the one to show.
     const opened = entries.find(entry => entry.name === init.fileName);
@@ -255,6 +263,27 @@ export default function App() {
     })();
     }
   }, [current, reference, patchEntry, t]);
+
+  // Files are shown in the order they were looked at, so the retention below
+  // keeps the ones the user is most likely to return to.
+  useEffect(() => {
+    const recent = useOrder.current.filter(id => id !== currentId && id !== referenceId);
+    useOrder.current = [currentId, referenceId, ...recent].filter((id): id is string => id !== null);
+  }, [currentId, referenceId]);
+
+  // A folder of 4K frames does not fit in memory, so older files let go of
+  // their bytes. Switching back re-reads them through the normal path.
+  useEffect(() => {
+    const loadedIds = files.filter(entry => entry.loaded).map(entry => entry.id);
+    if (!loadedIds.length) return;
+    const pinned = [currentId, referenceId].filter((id): id is string => id !== null);
+    const stale = new Set(entriesToRelease(loadedIds, useOrder.current, pinned, KEEP_RECENT));
+    if (!stale.size) return;
+    for (const entry of files) {
+      if (stale.has(entry.id)) entry.loaded?.bitmap?.close();
+    }
+    setFiles(previous => previous.map(entry => (stale.has(entry.id) ? { ...entry, loaded: undefined } : entry)));
+  }, [files, currentId, referenceId]);
 
   // Arrow keys walk the file list; F fits the image, as in most viewers.
   useEffect(() => {

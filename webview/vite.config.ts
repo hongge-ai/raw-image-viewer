@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // npm runs this from the webview folder, so the default root is right and the
 // bundle lands next to the extension's compiled output.
@@ -14,4 +14,9 @@ export default defineConfig({
     sourcemap: false,
   },
   server: { port: 3000 },
+  test: {
+    // The e2e folder holds Playwright specs, which only run under Playwright.
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
+  },
 });

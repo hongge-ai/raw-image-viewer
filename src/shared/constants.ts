@@ -14,11 +14,14 @@ export const CONFIG_KEYS = {
 /**
  * Extensions listed next to the open document. Headerless sensor and video data
  * has no single extension, so the common spellings are all accepted.
+ *
+ * The 10-bit YUV spellings (p010, p210, p016, p216) are deliberately absent: the
+ * viewer reads YUV as 8-bit planes, so listing them would offer a file it cannot
+ * show correctly. Add them back together with the bit depth, not before.
  */
 export const RAW_FILE_EXTENSIONS = [
   'raw', 'bin', 'rggb', 'bggr', 'grbg', 'gbrg',
   'yuv', 'nv12', 'nv21', 'nv16', 'nv61', 'i420', 'yv12', 'yuyv', 'uyvy', 'yvyu', 'vyuy',
-  'p010', 'p210', 'p016', 'p216',
 ] as const;
 
 export const IMAGE_FILE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'avif'] as const;

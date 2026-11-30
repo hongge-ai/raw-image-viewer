@@ -32,35 +32,45 @@ export abstract class Disposable {
 
 /**
  * RAW图像文档模型
+ *
+ * The document holds only the file's size. The webview fetches the bytes itself
+ * from a webview URI, so a 16 MB sensor dump is never loaded twice — once in
+ * the extension host and once in the webview.
  */
 export class RawImageDocument extends Disposable implements vscode.CustomDocument {
   private readonly _uri: vscode.Uri;
-  private _documentData: Uint8Array;
+  private readonly _size: number;
 
-  private constructor(uri: vscode.Uri, initialContent: Uint8Array) {
+  private constructor(uri: vscode.Uri, size: number) {
     super();
     this._uri = uri;
-    this._documentData = initialContent;
+    this._size = size;
   }
 
   static async create(uri: vscode.Uri): Promise<RawImageDocument> {
-    const fileData = await RawImageDocument.readFile(uri);
-    return new RawImageDocument(uri, fileData);
+    return new RawImageDocument(uri, await RawImageDocument.fileSize(uri));
   }
 
-  private static async readFile(uri: vscode.Uri): Promise<Uint8Array> {
+  private static async fileSize(uri: vscode.Uri): Promise<number> {
     if (uri.scheme === 'untitled') {
-      return new Uint8Array();
+      return 0;
     }
-    return new Uint8Array(await vscode.workspace.fs.readFile(uri));
+    try {
+      return (await vscode.workspace.fs.stat(uri)).size;
+    } catch {
+      // A file that vanished between open and stat reads as empty rather than
+      // failing the editor; the webview then reports the fetch failure.
+      return 0;
+    }
   }
 
-  public get uri(): vscode.Uri { 
-    return this._uri; 
+  public get uri(): vscode.Uri {
+    return this._uri;
   }
-  
-  public get documentData(): Uint8Array { 
-    return this._documentData; 
+
+  /** Bytes in the file. */
+  public get size(): number {
+    return this._size;
   }
 
   private readonly _onDidDispose = this._register(new vscode.EventEmitter<void>());

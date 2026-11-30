@@ -105,11 +105,11 @@ suite('Custom editor documents', () => {
     await setBinSupport(undefined);
   });
 
-  test('reads the whole .raw file into the document', async () => {
+  test('reads the .raw file size without loading the bytes', async () => {
     const document = await providerFor(VIEW_TYPE_RAW).openCustomDocument(rawUri, {}, NEVER_CANCELLED);
 
     assert.strictEqual(document.uri.toString(), rawUri.toString());
-    assert.deepStrictEqual(Buffer.from(document.documentData), RAMP_BYTES);
+    assert.strictEqual(document.size, RAMP_BYTES.length);
   });
 
   test('reads .bin files while bin support is enabled', async () => {
@@ -117,7 +117,7 @@ suite('Custom editor documents', () => {
 
     const document = await providerFor(VIEW_TYPE_BIN).openCustomDocument(binUri, {}, NEVER_CANCELLED);
 
-    assert.deepStrictEqual(Buffer.from(document.documentData), RAMP_BYTES);
+    assert.strictEqual(document.size, RAMP_BYTES.length);
   });
 
   test('rejects .bin files while bin support is disabled', async () => {
@@ -130,7 +130,7 @@ suite('Custom editor documents', () => {
 
     // Only the .bin view type is gated; .raw files keep working.
     const document = await providerFor(VIEW_TYPE_RAW).openCustomDocument(rawUri, {}, NEVER_CANCELLED);
-    assert.deepStrictEqual(Buffer.from(document.documentData), RAMP_BYTES);
+    assert.strictEqual(document.size, RAMP_BYTES.length);
   });
 });
 

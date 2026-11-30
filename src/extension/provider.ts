@@ -155,7 +155,7 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
         void (async () => {
           this.postMessage(panel, 'init', {
             fileName: document.uri.fsPath.split(/[\\/]/).pop() ?? document.uri.path.split('/').pop() ?? '',
-            size: document.documentData.byteLength,
+            size: document.size,
             uri: panel.webview.asWebviewUri(document.uri).toString(),
             siblings: await this.listSiblings(panel.webview, document.uri),
             locale: vscode.env.language
