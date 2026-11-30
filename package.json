@@ -2,7 +2,7 @@
   "name": "raw-image-viewer",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "YoungHong1992",
   "engines": {
     "vscode": "^1.91.0"
