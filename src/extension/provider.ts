@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { RawImageDocument } from './document';
-import { CONFIG_KEYS, VIEW_TYPE_BIN, VIEWABLE_FILE_EXTENSIONS } from '../shared/constants';
+import { CONFIG_KEYS, VIEW_TYPE_BIN, isViewableFile } from '../shared/constants';
 import { WebviewMessage, ResponseMessage, SiblingFile } from '../shared/types';
 
 /**
@@ -128,8 +128,7 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
         if (type !== vscode.FileType.File) {
           return false;
         }
-        const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-        return VIEWABLE_FILE_EXTENSIONS.has(ext);
+        return isViewableFile(name);
       })
       .map(([name]) => name);
     if (!names.includes(documentUri.path.split('/').pop() ?? '')) {

@@ -10,6 +10,8 @@
 !package.nls.zh-cn.json
 !README.md
 !LICENSE
+!media/icon.png
+!docs/screenshot.png
 
 # === 编译后的代码（必需） ===
 !out/extension/**

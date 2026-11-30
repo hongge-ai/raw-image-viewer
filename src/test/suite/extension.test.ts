@@ -81,7 +81,6 @@ suite('Extension activation', () => {
 
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('raw-image-viewer.openWithRawViewer'), 'open command should be registered');
-    assert.ok(commands.includes('raw-image-viewer.helloWorld'), 'hello world command should be registered');
   });
 });
 

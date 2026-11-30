@@ -45,12 +45,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
   });
 
-  // 注册Hello World命令（保持向后兼容）
-  const helloWorldCommand = vscode.commands.registerCommand('raw-image-viewer.helloWorld', () => {
-    vscode.window.showInformationMessage('Hello World from RawImageViewer!');
-  });
-
-  context.subscriptions.push(helloWorldCommand, openWithRawViewerCommand, configChangeListener);
+  context.subscriptions.push(openWithRawViewerCommand, configChangeListener);
 }
 
 /**

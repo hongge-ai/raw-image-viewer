@@ -1,13 +1,12 @@
 {
   "extension.displayName": "RAW 图像查看器",
-  "extension.description": "VS Code 专业 RAW 图像查看器，支持多种像素格式与智能图像处理",
+  "extension.description": "检查无文件头的 RAW、YUV 与普通图片：拜耳相位、8-16 位容器与 MIPI 打包、十二种 YUV 排布、像素读数，以及同坐标双图对照。",
 
-  "command.helloWorld.title": "你好，世界",
   "command.openWithRawViewer.title": "使用 RAW 图像查看器打开",
 
   "customEditor.raw.displayName": "RAW 图像查看器",
   "customEditor.bin.displayName": "RAW 图像查看器",
 
   "configuration.title": "RAW 图像查看器",
-  "configuration.enableBinSupport.description": "启用将 .bin 文件按 RAW 图像文件处理"
+  "configuration.enableBinSupport.description": "使用 RAW 图像查看器打开 .bin 文件。关闭后 .bin 文件保持原有编辑器。"
 }

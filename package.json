@@ -3,24 +3,39 @@
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
   "version": "0.1.0",
-  "publisher": "hongge-ai",
+  "publisher": "YoungHong1992",
   "engines": {
     "vscode": "^1.91.0"
   },
   "repository": {
-    "github": "https://github.com/hongge-ai/raw-image-viewer"
+    "type": "git",
+    "url": "https://github.com/hongge-ai/raw-image-viewer"
   },
+  "icon": "media/icon.png",
+  "keywords": [
+    "raw",
+    "yuv",
+    "bayer",
+    "cfa",
+    "mipi",
+    "image viewer",
+    "sensor",
+    "isp",
+    "pixel inspector",
+    "camera"
+  ],
   "categories": [
+    "Visualization",
     "Other"
   ],
+  "galleryBanner": {
+    "color": "#1d2521",
+    "theme": "dark"
+  },
   "activationEvents": [],
   "main": "./out/extension/extension.js",
   "contributes": {
     "commands": [
-      {
-        "command": "raw-image-viewer.helloWorld",
-        "title": "%command.helloWorld.title%"
-      },
       {
         "command": "raw-image-viewer.openWithRawViewer",
         "title": "%command.openWithRawViewer.title%"

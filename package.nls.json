@@ -1,13 +1,12 @@
 {
-  "extension.displayName": "RawImageViewer",
-  "extension.description": "Professional RAW image viewer for VS Code with support for various pixel formats and intelligent image processing",
+  "extension.displayName": "RAW Image Viewer",
+  "extension.description": "Inspect headerless RAW, YUV and ordinary images: Bayer phases, 8-16 bit containers and MIPI packing, twelve YUV layouts, pixel readout and a locked A/B comparison.",
 
-  "command.helloWorld.title": "Hello World",
-  "command.openWithRawViewer.title": "Open with Raw Image Viewer",
+  "command.openWithRawViewer.title": "Open with RAW Image Viewer",
 
-  "customEditor.raw.displayName": "Raw Image Viewer",
-  "customEditor.bin.displayName": "Raw Image Viewer",
+  "customEditor.raw.displayName": "RAW Image Viewer",
+  "customEditor.bin.displayName": "RAW Image Viewer",
 
-  "configuration.title": "Raw Image Viewer",
-  "configuration.enableBinSupport.description": "Enable support for .bin files as raw image files"
+  "configuration.title": "RAW Image Viewer",
+  "configuration.enableBinSupport.description": "Open .bin files with RAW Image Viewer. When off, .bin files keep their previous editor."
 }

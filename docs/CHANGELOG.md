@@ -4,7 +4,34 @@ All notable changes to the "raw-image-viewer" extension will be documented in th
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-## [Unreleased]
+## [0.1.0]
+
+The viewer was rebuilt around a new workspace. This release replaces the webview
+entirely while keeping the extension's identity, so existing `.raw` and `.bin`
+associations keep working.
+
+### Added
+- **Full RAW decoding**, replacing the earlier mono/Bayer-only reader: 8/10/12/14/16 bit samples in an 8-bit container, a 16-bit container in either byte order, or MIPI RAW10/12/14 packing, with all four Bayer phases
+- **YUV**: 4:4:4, 4:2:2 and 4:2:0, planar, semi-planar and packed byte orders (I420, YV12, NV12, NV21, YUYV, UYVY, YVYU, VYUY, YUV, YVU, UYV, VUY), BT.601/BT.709 and limited/full range
+- **Ordinary images** (PNG, JPEG, BMP, GIF, WebP, AVIF) open in the same viewer
+- **Byte-layout diagram**: a bit grid showing which byte carries which pixel bit, including MIPI groups and padding
+- **File sequence**: the open file's folder is listed; arrow keys walk it
+- **A/B comparison**: a second frame beside the first, fitted independently or locked to the same position and zoom
+- **Display controls**: automatic level detection, exposure, gamma, white balance, four false-colour palettes, demosaicing modes, over/under-exposure highlighting
+- **English and Chinese** interface, following the editor's display language
+- **Unit tests** for the file filter the sequence list uses
+
+### Changed
+- The webview is now a React application rendered with WebGL2 instead of a canvas-drawn Vue panel
+- Files are fetched from their webview URIs instead of being copied through the message channel, so multi-megabyte frames no longer cross `postMessage`
+- Filename inference is stricter: candidates are cross-checked against the file size, and the panel explains which reading was chosen
+- The repo toolchain moved to Vite 8, React 19 and Node 22 in CI
+
+### Removed
+- The `raw-image-viewer.helloWorld` command
+- The Vue webview, its shared decoding module and the tests written against them
+
+## [0.0.6]
 
 ### Added
 - **Selectable storage layouts**: `packed bitstream` and `16-bit container` (little-endian, high-bit aligned) instead of a single fixed byte layout
