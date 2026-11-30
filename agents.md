@@ -165,6 +165,9 @@ npm run lint
 - 仓库地址指向 `hongge-ai/raw-image-viewer`（GitHub 归属，与 publisher 无关）
 - 打包：`npx vsce package`，`vsce:prepublish` 会先构建
 - 自动发布：打 `v*` 标签触发 `.github/workflows/publish.yml`，需要仓库 Secret `VSCE_PAT`
+- 版本规则：补丁位每次 +1，**满十进位到前一段**，绝不出现两位数字——`0.1.9 → 0.2.0`、`0.9.9 → 1.0.0`。规则在 `tools/release.js`，由 `tools/release.test.mjs` 保证
+- 发一次：`npm run release`（本地提交+打标签）或 `npm run release:push`（并推送触发流水线）
+- 详细流程见 `docs/RELEASE.md`
 
 `.vscodeignore` 是**白名单**（先 `**` 全忽略，再逐个 `!` 放行）。新增运行时必需的文件必须在这里放行，否则不会进 vsix。
 

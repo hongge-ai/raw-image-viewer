@@ -99,8 +99,9 @@
     "// --- 代码质量与测试 (Quality & Test) ---": "",
     "lint": "eslint src --ext ts --config config/.eslintrc.json",
     "typecheck": "tsc --noEmit -p config/tsconfig.json",
-    "test": "run-s compile lint test:unit",
+    "test": "run-s compile lint test:unit test:release",
     "test:unit": "node ./out/test/runUnitTests.js",
+    "test:release": "node --test tools/release.test.mjs",
     "test:run": "node ./out/test/runTest.js",
     "test:integration": "node ./out/test/runTest.js",
     "test:e2e:webview": "npm --prefix webview run test:e2e",
@@ -115,9 +116,8 @@
     "vscode:prepublish": "npm run build",
     "package": "vsce package",
     "// --- 发布 (Release) ---": "",
-    "release:patch": "node tools/release.js patch",
-    "release:minor": "node tools/release.js minor",
-    "release:major": "node tools/release.js major"
+    "release": "node tools/release.js",
+    "release:push": "node tools/release.js --push"
   },
   "devDependencies": {
     "@types/glob": "^8.1.0",

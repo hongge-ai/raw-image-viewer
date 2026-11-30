@@ -1,131 +1,45 @@
-# 自动化发布指南
+# 发布指南
 
-本项目已配置GitHub Actions自动化工作流，支持自动版本管理、打包和发布到VS Code插件市场。
+发布只由**标签**触发：推一个 `v*` 标签，`.github/workflows/publish.yml` 会构建、打包、建 GitHub Release，再发到 VS Code Marketplace。
 
-## 🚀 发布流程
+## 版本规则
 
-### 方式一：使用发布脚本（推荐）
+版本号三段 `主.次.补`，每次发布只动补丁位，**满十不进位到两位数，而是进位到前一位**：
 
-1. **安装依赖**
-   ```bash
-   npm install
-   ```
+```
+0.1.0 → 0.1.1 → 0.1.2 → … → 0.1.9 → 0.2.0 → … → 0.9.9 → 1.0.0
+```
 
-2. **运行发布脚本**
-   ```bash
-   # 补丁版本更新 (0.0.3 -> 0.0.4)
-   node scripts/release.js patch
-   
-   # 次要版本更新 (0.0.3 -> 0.1.0)
-   node scripts/release.js minor
-   
-   # 主要版本更新 (0.0.3 -> 1.0.0)
-   node scripts/release.js major
-   ```
+这样 `0.1.9` 后面是 `0.2.0` 而不是 `0.1.10`，任何一段都不会出现两位数字。
+规则由 `tools/release.test.mjs` 保证，`npm test` 会跑。
 
-3. **推送到远程仓库**
-   ```bash
-   git push origin main
-   git push origin v<新版本号>
-   ```
+## 发布一次
 
-### 方式二：手动创建标签
+```bash
+npm run release          # 计算下一个版本，改 package.json、提交、打标签
+npm run release:push     # 同上，并推 main 与标签，触发流水线
+```
 
-1. **更新版本号**
-   ```bash
-   npm version patch  # 或 minor/major
-   ```
+脚本会：
 
-2. **推送标签**
-   ```bash
-   git push origin main
-   git push origin v<版本号>
-   ```
+1. 读取当前版本，按上面的规则算出下一个
+2. 写入 `package.json`
+3. 提交 `Bump version to <版本>`
+4. 打标签 `v<版本>`
+5. （`--push` 时）推送 `main` 与标签
 
-## 🔧 配置要求
+推送后流水线约 30 秒完成，日志里出现 `Published YoungHong1992.raw-image-viewer vX.Y.Z.` 即为成功。
 
-### GitHub Secrets 设置
+## 需要配置的凭据
 
-在GitHub仓库的 Settings > Secrets and variables > Actions 中添加：
+仓库 Secrets 里的 `VSCE_PAT`：一个 Azure DevOps 的 Personal Access Token，scope 勾 **Marketplace → Manage**，Organization 选 **All accessible organizations**。
 
-1. **VSCE_PAT** (必需)
-   - 用于发布到VS Code插件市场的Personal Access Token
-   - 获取方式：
-     1. 访问 [Azure DevOps](https://dev.azure.com/)
-     2. 创建Personal Access Token
-     3. 权限选择：Marketplace > Manage
-   - 设置方法：
-     ```
-     Name: VSCE_PAT
-     Value: <你的PAT令牌>
-     ```
+- 仓库级 Secret：`gh secret set VSCE_PAT`（推荐）
+- 环境级 Secret 只在工作流声明了 `environment:` 时可见，本项目没有声明
 
-2. **GITHUB_TOKEN** (自动提供)
-   - GitHub自动提供，无需手动设置
-   - 用于创建GitHub Release
+## 注意
 
-### 工作流文件说明
-
-- **`.github/workflows/publish.yml`** - 标签触发的发布流程（推荐）
-- **`.github/workflows/release.yml`** - 主分支推送触发的完整流程
-
-## 📦 自动化功能
-
-### 当推送标签时会自动执行：
-
-1. ✅ **代码检查和构建**
-   - 安装依赖
-   - 构建webview
-   - 编译扩展
-
-2. ✅ **版本管理**
-   - 从Git标签获取版本号
-   - 更新package.json版本
-
-3. ✅ **打包发布**
-   - 使用vsce打包扩展
-   - 创建GitHub Release
-   - 上传.vsix文件到Release
-   - 发布到VS Code插件市场
-
-## 🎯 发布检查清单
-
-发布前请确认：
-
-- [ ] 代码已提交到main分支
-- [ ] 功能测试通过
-- [ ] 版本号符合语义化版本规范
-- [ ] VSCE_PAT令牌有效且权限正确
-- [ ] package.json中的publisher信息正确
-
-## 📋 版本规范
-
-遵循[语义化版本](https://semver.org/lang/zh-CN/)规范：
-
-- **MAJOR版本**：不兼容的API修改
-- **MINOR版本**：向下兼容的功能性新增
-- **PATCH版本**：向下兼容的问题修正
-
-## 🔍 故障排除
-
-### 常见问题
-
-1. **发布失败：VSCE_PAT无效**
-   - 检查PAT令牌是否过期
-   - 确认权限包含Marketplace > Manage
-
-2. **构建失败**
-   - 检查代码是否有语法错误
-   - 确认所有依赖都已正确安装
-
-3. **版本冲突**
-   - 确保标签版本号唯一
-   - 检查VS Code市场是否已存在该版本
-
-### 查看日志
-
-在GitHub仓库的Actions标签页可以查看详细的构建和发布日志。
-
-## 📞 支持
-
-如有问题，请在GitHub Issues中反馈。
+- **`publisher` 不能改**。`YoungHong1992` 是 Marketplace 上的身份，改了等于新开一个扩展，现有用户收不到更新。
+- **`displayName` 全局唯一**。改名会报 `This extension display name is taken`；当前用 `RawImageViewer`。
+- 版本一旦发布不能重发同一个版本号。需要重来时把标签移到新提交并重新推送（发布前用，发布后只能升版本）。
+- 只推 `main` 不会发布，`ci.yml` 只跑测试。
