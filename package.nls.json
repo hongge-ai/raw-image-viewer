@@ -1,5 +1,5 @@
 {
-  "extension.displayName": "RAW Image Viewer",
+  "extension.displayName": "RawImageViewer",
   "extension.description": "Inspect headerless RAW, YUV and ordinary images: Bayer phases, 8-16 bit containers and MIPI packing, twelve YUV layouts, pixel readout and a locked A/B comparison.",
 
   "command.openWithRawViewer.title": "Open with RAW Image Viewer",
