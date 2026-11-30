@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, RefObject } from 'react';
 import type { FrameParams, FrameSource } from '../engine/renderer';
 import { RawRenderer } from '../engine/renderer';
+import { useI18n } from '../i18nContext';
+import { AppError } from '../core/errors';
+import { errorText } from './errorText';
 import type { PixelReader } from './pixelText';
 
 export interface ViewPosition { zoom: number; x: number; y: number }
@@ -64,6 +67,7 @@ function sizeOf(source: FrameSource): [number, number] {
 }
 
 export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, readout, notice, api }: Props) {
+  const i18n = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<RawRenderer | null>(null);
   const view = useRef<View>({ zoom: 1, x: 0, y: 0 });
@@ -75,7 +79,7 @@ export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, rea
   const frame = useRef(0);
   const timer = useRef(0);
   const [zoomPercent, setZoomPercent] = useState(100);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   // The draw reads the latest parameters through a ref so that it keeps one identity: the effects
   // below must not run again whenever a display setting changes, or the view would reset to fit.
   const pixelRef = useRef(pixel);
@@ -190,14 +194,14 @@ export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, rea
     try {
       created = new RawRenderer(canvas);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e);
       return;
     }
     renderer.current = created;
     // Without preventDefault the context never restores; the page has to be reloaded either way.
     const onContextLost = (event: Event) => {
       event.preventDefault();
-      setError('显卡渲染上下文已丢失，请刷新页面');
+      setError(new AppError('viewer.contextLost'));
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
     return () => {
@@ -243,7 +247,7 @@ export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, rea
       setError(null);
       fit();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e);
     }
   }, [source, fit]);
 
@@ -358,7 +362,7 @@ export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, rea
     zoomAt(mx, my, view.current.zoom < 1 ? 1 : view.current.zoom * 2);
   };
 
-  const message = error ?? notice ?? null;
+  const message = error !== null ? errorText(i18n.locale, error) : notice ?? null;
 
   return (
     <>
@@ -375,7 +379,7 @@ export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, rea
       <div ref={outlineRef} className="pixel-outline" />
       {message && <div className="stage-notice">{message}</div>}
       {source && !message && (
-        <output className="zoom-chip" aria-label="当前缩放">{Number(zoomPercent.toFixed(1))}%</output>
+        <output className="zoom-chip" aria-label={i18n.t('viewer.zoom')}>{Number(zoomPercent.toFixed(1))}%</output>
       )}
     </>
   );

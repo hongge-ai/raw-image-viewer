@@ -1,4 +1,5 @@
 import { BIT_DEPTHS } from './types';
+import type { Note } from '../fileEntry';
 import type { Cfa, RawFormat } from './types';
 
 export interface PixelStats {
@@ -42,29 +43,46 @@ export function sampledStats(read: (x: number, y: number) => number, width: numb
 export interface Levels {
   black: number;
   white: number;
-  note: string;
+  /** Why this range was chosen, as message keys the interface translates. */
+  note: Note[];
 }
 
 /** Where black and white sit in the stored values. `full` is the largest value the storage can hold. */
 export function levelsFor(format: RawFormat, stats: PixelStats | null, full: number): Levels {
   const storage = format.storage;
-  if (storage.kind === 'packed') return { black: 0, white: full, note: `MIPI RAW${storage.bits}，${storage.bits} 位原值` };
-  if (storage.kind === 'byte') return { black: 0, white: 255, note: '8 位量程' };
-
-  if (format.align === 'lsb') return { black: 0, white: (1 << format.bits) - 1, note: `${format.bits} 位靠右对齐` };
-  if (format.align === 'msb') {
-    return { black: 0, white: ((1 << format.bits) - 1) << (16 - format.bits), note: `${format.bits} 位靠左对齐` };
+  if (storage.kind === 'packed') {
+    return { black: 0, white: full, note: [{ key: 'levels.packed', params: { bits: storage.bits } }] };
   }
-  if (!stats || stats.max <= 0) return { black: 0, white: full, note: '数据全为 0' };
+  if (storage.kind === 'byte') return { black: 0, white: 255, note: [{ key: 'levels.byte' }] };
 
-  const differs = (bits: number) => (bits === format.bits ? '' : `，与设置的 ${format.bits} 位不同`);
+  if (format.align === 'lsb') {
+    return { black: 0, white: (1 << format.bits) - 1, note: [{ key: 'levels.lsb', params: { bits: format.bits } }] };
+  }
+  if (format.align === 'msb') {
+    return {
+      black: 0,
+      white: ((1 << format.bits) - 1) << (16 - format.bits),
+      note: [{ key: 'levels.msb', params: { bits: format.bits } }],
+    };
+  }
+  if (!stats || stats.max <= 0) return { black: 0, white: full, note: [{ key: 'levels.zero' }] };
+
+  const differs = (bits: number): Note[] => (bits === format.bits ? [] : [{ key: 'levels.differs', params: { bits: format.bits } }]);
   const shift = Math.min(stats.trailingZeros, 8);
   if (shift > 0) {
     const bits = 16 - shift;
-    return { black: 0, white: ((1 << bits) - 1) << shift, note: `数据按 ${bits} 位靠左对齐（低位补 ${shift} 个 0）${differs(bits)}` };
+    return {
+      black: 0,
+      white: ((1 << bits) - 1) << shift,
+      note: [{ key: 'levels.shifted', params: { bits, shift } }, ...differs(bits)],
+    };
   }
   const bits = BIT_DEPTHS.find(depth => stats.max < (1 << depth)) ?? 16;
-  return { black: 0, white: (1 << bits) - 1, note: `数据最大 ${stats.max}，按 ${bits} 位量程显示${differs(bits)}` };
+  return {
+    black: 0,
+    white: (1 << bits) - 1,
+    note: [{ key: 'levels.detected', params: { max: stats.max, bits } }, ...differs(bits)],
+  };
 }
 
 /**

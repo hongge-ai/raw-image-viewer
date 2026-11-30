@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useT } from '../i18nContext';
 import type { FileEntry } from '../fileEntry';
 
 interface Props {
@@ -10,18 +11,25 @@ interface Props {
   onLoadExamples?: () => void;
 }
 
-function describe(entry: FileEntry): string {
-  if (entry.error) return '读取失败';
+function describe(entry: FileEntry, t: ReturnType<typeof useT>): string {
+  if (entry.error) return t('files.readFailed');
   const format = entry.format;
   if (!format) return '';
   const { width, height } = format;
-  if (format.type.startsWith('yuv')) return `${width}×${height} · ${format.type.toUpperCase()} ${format.yuv.order}`;
-  const kind = format.cfa ?? '灰度';
-  const depth = format.storage.kind === 'packed' ? `MIPI RAW${format.storage.bits}` : `${format.bits} 位${format.align === 'auto' ? '' : ' ' + format.align.toUpperCase()}`;
-  return `${width}×${height} · ${kind} · ${depth}`;
+  if (format.type.startsWith('yuv')) {
+    return t('files.metaYuv', { width, height, type: format.type.toUpperCase(), order: format.yuv.order });
+  }
+  const kind = format.cfa ?? t('files.mono');
+  const depth = format.storage.kind === 'packed'
+    ? t('files.depthPacked', { bits: format.storage.bits })
+    : format.align === 'auto'
+      ? t('files.depthBits', { bits: format.bits })
+      : t('files.depthAligned', { bits: format.bits, align: format.align.toUpperCase() });
+  return t('files.meta', { width, height, kind, depth });
 }
 
 export function FileList({ files, currentId, referenceId, onSelect, onOpenFolder, onLoadExamples }: Props) {
+  const t = useT();
   const list = useRef<HTMLUListElement>(null);
 
   // Keep the selection visible when the keyboard moves it out of the scrolled area.
@@ -32,9 +40,9 @@ export function FileList({ files, currentId, referenceId, onSelect, onOpenFolder
   return (
     <aside className="files">
       <div className="files-actions">
-        <h2>图像序列 <span>{files.length}</span></h2>
-        {onOpenFolder && <button onClick={onOpenFolder}>打开文件夹</button>}
-        {onLoadExamples && <button onClick={onLoadExamples}>加载示例</button>}
+        <h2>{t('files.heading')} <span>{files.length}</span></h2>
+        {onOpenFolder && <button onClick={onOpenFolder}>{t('app.openFolder')}</button>}
+        {onLoadExamples && <button onClick={onLoadExamples}>{t('files.loadSamples')}</button>}
       </div>
       <ul ref={list} className="file-list" onKeyDown={event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -50,19 +58,19 @@ export function FileList({ files, currentId, referenceId, onSelect, onOpenFolder
           <li
             key={entry.id}
             className={entry.id === currentId ? 'file selected' : 'file'}
-            title={`${entry.name}\n${describe(entry)}`}
+            title={`${entry.name}\n${describe(entry, t)}`}
           >
             <button className="file-trigger" disabled={entry.id === referenceId} aria-current={entry.id === currentId ? 'true' : undefined} onClick={() => onSelect(entry.id)}>
               <span className="file-name">
                 <span className="file-name-start">{entry.name.slice(0, -17)}</span>
                 <span>{entry.name.slice(-17)}</span>
               </span>
-              <span className="file-meta">{entry.id === referenceId ? 'B 参考 · ' : ''}{describe(entry)}</span>
+              <span className="file-meta">{entry.id === referenceId ? t('files.reference') : ''}{describe(entry, t)}</span>
             </button>
           </li>
         ))}
       </ul>
-      {!files.length && <p className="files-empty">尚未打开文件</p>}
+      {!files.length && <p className="files-empty">{t('files.empty')}</p>}
     </aside>
   );
 }

@@ -2,6 +2,7 @@ import type { PixelPoint } from './Viewer';
 import { StorageLayout } from './StorageLayout';
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useI18n } from '../i18nContext';
 import type { Levels } from '../core/analyze';
 import { withBits, withStorage, withType, withYuvOrder } from '../core/formats';
 import { isYuv, neededBytes, ordersFor } from '../core/layout';
@@ -30,20 +31,19 @@ interface Props {
   onDisplay(patch: Partial<DisplayParams>): void;
 }
 
-const TYPE_LABELS: Record<SampleType, string> = {
-  mono: '单通道 MONO',
-  bayer: '拜耳 BAYER',
-  yuv444: 'YUV444',
-  yuv420: 'YUV420',
-  yuv422: 'YUV422',
-};
+/** YUV layouts read the same in every language, so only mono and Bayer need a message. */
+function typeLabel(type: SampleType, t: (key: string) => string): string {
+  if (type === 'mono') return t('panel.typeMono');
+  if (type === 'bayer') return t('panel.typeBayer');
+  return type.toUpperCase();
+}
 
-const DEMOSAIC_LABELS = [
-  ['gray', '灰度显示'],
-  ['mosaic', '拜尔显示'],
-  ['nearest', '临近插值'],
-  ['bilinear', '双线性插值'],
-  ['malvar', '清晰插值（Malvar）'],
+const DEMOSAIC_KEYS = [
+  ['gray', 'display.gray'],
+  ['mosaic', 'display.mosaic'],
+  ['nearest', 'display.nearest'],
+  ['bilinear', 'display.bilinear'],
+  ['malvar', 'display.malvar'],
 ] as const;
 
 /** The panel's one select for storage covers the byte widths and the three MIPI packings. */
@@ -129,57 +129,58 @@ function Slider({ label, value, min, max, step, format, onChange }: {
 export function Panel({
   entry, bytes: fileBytes, lockedPixel, histogram, levels, wb, candidates, display, onFormat, onLevels, onLevelsAuto, onReinterpret, onDisplay,
 }: Props) {
+  const { t, tag, notes } = useI18n();
   const [tab, setTab] = useState<'decode' | 'display'>('decode');
   const format = entry.format;
   const cfa = format?.cfa ?? null;
   const yuv = format ? isYuv(format) : false;
   const expected = format ? neededBytes(format) : null;
   const difference = expected === null ? null : entry.size - expected;
-  const bytes = (value: number) => value.toLocaleString('zh-CN') + ' B';
+  const bytes = (value: number) => value.toLocaleString(tag) + ' B';
   const two = (value: number) => value.toFixed(2);
 
   return (
-    <aside className="panel" aria-label="图像检查">
-      <div className="panel-tabs" role="group" aria-label="检查面板">
-        <button aria-pressed={tab === 'decode'} onClick={() => setTab('decode')}>解码</button>
-        <button aria-pressed={tab === 'display'} onClick={() => setTab('display')}>显示</button>
+    <aside className="panel" aria-label={t('panel.inspectRegion')}>
+      <div className="panel-tabs" role="group" aria-label={t('panel.tabs')}>
+        <button aria-pressed={tab === 'decode'} onClick={() => setTab('decode')}>{t('panel.decode')}</button>
+        <button aria-pressed={tab === 'display'} onClick={() => setTab('display')}>{t('panel.display')}</button>
       </div>
       <section className="panel-section" hidden={tab !== 'decode'}>
         <div className="section-heading">
-          <h3>读取参数</h3>
-          {format && <button onClick={onReinterpret}>重新推断</button>}
+          <h3>{t('panel.readParams')}</h3>
+          {format && <button onClick={onReinterpret}>{t('panel.reinterpret')}</button>}
         </div>
         {format ? (
           <>
             <p className="format-summary">{[
               format.width && format.height ? format.width + ' × ' + format.height : null,
-              yuv ? format.yuv.order : cfa ?? '单通道',
+              yuv ? format.yuv.order : cfa ?? t('files.mono'),
               !yuv ? format.bits + ' bit' + (format.align === 'auto' ? '' : ' ' + format.align.toUpperCase()) : null,
             ].filter(Boolean).join(' / ')}</p>
             <div className="format-check">
-              <span className="field-label">{entry.formatEdited ? '手动调整' : '根据文件名和大小推断'}</span>
+              <span className="field-label">{t(entry.formatEdited ? 'panel.manual' : 'panel.inferred')}</span>
               <dl>
-                <dt>文件大小</dt><dd>{bytes(entry.size)}</dd>
-                <dt>预计读取</dt><dd>{expected === null ? '待填写尺寸' : bytes(expected)}</dd>
+                <dt>{t('panel.fileSize')}</dt><dd>{bytes(entry.size)}</dd>
+                <dt>{t('panel.expected')}</dt><dd>{expected === null ? t('panel.pendingSize') : bytes(expected)}</dd>
               </dl>
               <p role="status" className={difference === 0 ? 'format-match' : 'format-warning'}>
-                {difference === null ? '填写尺寸以校验'
-                  : difference === 0 ? '字节数匹配'
-                  : difference < 0 ? '数据不足 ' + bytes(-difference)
-                  : '尾部剩余 ' + bytes(difference)}
+                {difference === null ? t('panel.checkHint')
+                  : difference === 0 ? t('panel.bytesMatch')
+                  : difference < 0 ? t('panel.bytesShort', { bytes: bytes(-difference) })
+                  : t('panel.bytesTrailing', { bytes: bytes(difference) })}
               </p>
             </div>
             <div className="grid-2">
-              <Field label="宽度">
+              <Field label={t('panel.width')}>
                 <NumberBox value={format.width} min={1} max={65535} onCommit={value => onFormat({ ...format, width: value })} />
               </Field>
-              <Field label="高度">
+              <Field label={t('panel.height')}>
                 <NumberBox value={format.height} min={1} max={65535} onCommit={value => onFormat({ ...format, height: value })} />
               </Field>
             </div>
             {candidates.length > 0 && (
               <details className="advanced-settings">
-                <summary>候选分辨率</summary>
+                <summary>{t('panel.candidates')}</summary>
                 <div className="chips">
                   {candidates.map(([width, height]) => {
                     const active = width === format.width && height === format.height;
@@ -196,13 +197,15 @@ export function Panel({
                 </div>
               </details>
             )}
-            <Field label="类型">
+            <Field label={t('panel.type')}>
               <select value={format.type} onChange={e => onFormat(withType(format, e.target.value as SampleType))}>
-                {(Object.keys(TYPE_LABELS) as SampleType[]).map(type => <option key={type} value={type}>{TYPE_LABELS[type]}</option>)}
+                {(['mono', 'bayer', 'yuv444', 'yuv420', 'yuv422'] as SampleType[]).map(type => (
+                  <option key={type} value={type}>{typeLabel(type, t)}</option>
+                ))}
               </select>
             </Field>
             {cfa && (
-              <Field label="拜耳相位">
+              <Field label={t('panel.cfa')}>
                 <select value={cfa} onChange={e => onFormat({ ...format, cfa: e.target.value as Cfa })}>
                   {CFA_PHASES.map(phase => <option key={phase} value={phase}>{phase}</option>)}
                 </select>
@@ -210,27 +213,27 @@ export function Panel({
             )}
             {!yuv ? (
               <>
-                <Field label="存储方式">
+                <Field label={t('panel.storage')}>
                   <select value={storageValue(format.storage)} onChange={e => onFormat(withStorage(format, storageFrom(e.target.value)))}>
-                    <option value="byte">8 位容器 · 每像素 1 字节</option>
-                    <option value="short">16 位容器 · 每像素 2 字节</option>
-                    <option value="packed10">MIPI RAW10 打包</option>
-                    <option value="packed12">MIPI RAW12 打包</option>
-                    <option value="packed14">MIPI RAW14 打包</option>
+                    <option value="byte">{t('panel.storageByte')}</option>
+                    <option value="short">{t('panel.storageShort')}</option>
+                    <option value="packed10">{t('panel.storagePacked', { bits: 10 })}</option>
+                    <option value="packed12">{t('panel.storagePacked', { bits: 12 })}</option>
+                    <option value="packed14">{t('panel.storagePacked', { bits: 14 })}</option>
                   </select>
                 </Field>
                 {format.storage.kind !== 'packed' && (
                   <div className="grid-2">
-                    <Field label="有效位深">
+                    <Field label={t('panel.bits')}>
                       <select value={format.bits} onChange={e => onFormat(withBits(format, Number(e.target.value) as BitDepth))}>
-                        {BIT_DEPTHS.map(bits => <option key={bits} value={bits}>{bits} 位</option>)}
+                        {BIT_DEPTHS.map(bits => <option key={bits} value={bits}>{t('panel.bitsValue', { bits })}</option>)}
                       </select>
                     </Field>
-                    <Field label="位对齐">
+                    <Field label={t('panel.align')}>
                       <select value={format.align} onChange={e => onFormat({ ...format, align: e.target.value as Align })}>
-                        <option value="auto">自动</option>
-                        <option value="msb">靠左 MSB</option>
-                        <option value="lsb">靠右 LSB</option>
+                        <option value="auto">{t('panel.alignAuto')}</option>
+                        <option value="msb">{t('panel.alignMsb')}</option>
+                        <option value="lsb">{t('panel.alignLsb')}</option>
                       </select>
                     </Field>
                   </div>
@@ -239,81 +242,81 @@ export function Panel({
               </>
             ) : (
               <>
-                <Field label="排列">
+                <Field label={t('panel.yuvOrder')}>
                   <select value={format.yuv.order} onChange={e => onFormat(withYuvOrder(format, e.target.value as YuvOrder))}>
                     {ordersFor(format.type).map(order => <option key={order} value={order}>{order}</option>)}
                   </select>
                 </Field>
                 <div className="grid-2">
-                  <Field label="色彩矩阵">
+                  <Field label={t('panel.matrix')}>
                     <select value={format.yuv.matrix} onChange={e => onFormat({ ...format, yuv: { ...format.yuv, matrix: e.target.value as YuvMatrix } })}>
                       <option value="bt601">BT.601</option>
                       <option value="bt709">BT.709</option>
                     </select>
                   </Field>
-                  <Field label="取值范围">
+                  <Field label={t('panel.range')}>
                     <select value={format.yuv.range} onChange={e => onFormat({ ...format, yuv: { ...format.yuv, range: e.target.value as YuvRange } })}>
-                      <option value="limited">窄范围 16-235</option>
-                      <option value="full">全范围 0-255</option>
+                      <option value="limited">{t('panel.rangeLimited')}</option>
+                      <option value="full">{t('panel.rangeFull')}</option>
                     </select>
                   </Field>
                 </div>
               </>
             )}
             <details className="advanced-settings">
-              <summary>高级读取设置</summary>
+              <summary>{t('panel.advanced')}</summary>
               {format.storage.kind === 'short' && (
-                <Field label="字节序">
+                <Field label={t('panel.byteOrder')}>
                   <select
                     value={format.storage.byteOrder}
                     onChange={e => onFormat(withStorage(format, { kind: 'short', byteOrder: e.target.value as 'le' | 'be' }))}
                   >
-                    <option value="le">小端 LE</option>
-                    <option value="be">大端 BE</option>
+                    <option value="le">{t('panel.littleEndian')}</option>
+                    <option value="be">{t('panel.bigEndian')}</option>
                   </select>
                 </Field>
               )}
-              <Field label="行对齐">
+              <Field label={t('panel.lineAlign')}>
               <select value={format.lineAlign} onChange={e => onFormat({ ...format, lineAlign: Number(e.target.value) })}>
-                {LINE_ALIGNS.map(align => <option key={align} value={align}>{align === 1 ? '紧凑（无填充）' : `每行对齐到 ${align} 字节`}</option>)}
+                {LINE_ALIGNS.map(align => <option key={align} value={align}>{align === 1 ? t('panel.lineAlignTight') : t('panel.lineAlignBytes', { bytes: align })}</option>)}
               </select>
             </Field>
             </details>
             {!yuv && levels && (
               <div className="grid-2">
-                <Field label="黑电平">
+                <Field label={t('panel.black')}>
                   <NumberBox value={levels.black} min={0} max={levels.white - 1} onCommit={value => onLevels(value, levels.white)} />
                 </Field>
-                <Field label="白电平">
+                <Field label={t('panel.white')}>
                   <NumberBox value={levels.white} min={levels.black + 1} max={Math.max(levels.black + 1, entryLevelsMax(format))} onCommit={value => onLevels(levels.black, value)} />
                 </Field>
               </div>
             )}
             <div className="row">
-              {entry.levelsOverride && <button onClick={onLevelsAuto}>恢复自动量程</button>}
+              {entry.levelsOverride && <button onClick={onLevelsAuto}>{t('panel.autoLevels')}</button>}
 
             </div>
-            {levels && <p className="hint">{levels.note}</p>}
-            {!entry.formatEdited && entry.notes.map(note => <p className="hint" key={note}>{note}</p>)}
+            {levels && <p className="hint">{notes(levels.note)}</p>}
+            {!entry.formatEdited && entry.notes.map(note => <p className="hint" key={note.key}>{notes([note])}</p>)}
           </>
         ) : (
-          <p className="hint">标准图片，由浏览器直接解码</p>
+          <p className="hint">{t('panel.standardImage')}</p>
         )}
       </section>
 
       <div hidden={tab !== 'display'}>
       {histogram}
       <section className="panel-section">
-        <h3>显示</h3>
+        <h3>{t('display.heading')}</h3>
         {cfa && (
-          <Field label="显示类型">
+          <Field label={t('display.demosaicMode')}>
             <select value={display.demosaic} onChange={e => onDisplay({ demosaic: e.target.value as DisplayParams['demosaic'] })}>
-              {DEMOSAIC_LABELS.map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+              {DEMOSAIC_KEYS.map(([mode, key]) => <option key={mode} value={mode}>{t(key)}</option>)}
             </select>
           </Field>
         )}
         <Slider
-          label="曝光"
+          label={t('display.exposure')}
           value={display.ev}
           min={-4}
           max={4}
@@ -328,26 +331,26 @@ export function Panel({
           <>
             <label className="check">
               <input type="checkbox" checked={display.wbAuto} onChange={e => onDisplay({ wbAuto: e.target.checked })} />
-              自动白平衡
+              {t('display.wbAuto')}
             </label>
-            <Slider label="白平衡 R" value={wb[0]} min={0.1} max={4} step={0.01} format={two} onChange={value => onDisplay({ wbAuto: false, wb: [value, wb[1], wb[2]] })} />
-            <Slider label="白平衡 G" value={wb[1]} min={0.1} max={4} step={0.01} format={two} onChange={value => onDisplay({ wbAuto: false, wb: [wb[0], value, wb[2]] })} />
-            <Slider label="白平衡 B" value={wb[2]} min={0.1} max={4} step={0.01} format={two} onChange={value => onDisplay({ wbAuto: false, wb: [wb[0], wb[1], value] })} />
+            <Slider label={t('display.wbR')} value={wb[0]} min={0.1} max={4} step={0.01} format={two} onChange={value => onDisplay({ wbAuto: false, wb: [value, wb[1], wb[2]] })} />
+            <Slider label={t('display.wbG')} value={wb[1]} min={0.1} max={4} step={0.01} format={two} onChange={value => onDisplay({ wbAuto: false, wb: [wb[0], value, wb[2]] })} />
+            <Slider label={t('display.wbB')} value={wb[2]} min={0.1} max={4} step={0.01} format={two} onChange={value => onDisplay({ wbAuto: false, wb: [wb[0], wb[1], value] })} />
             <div className="row">
-              <button onClick={() => onDisplay({ wbAuto: false, wb: [1, 1, 1] })}>白平衡复位</button>
+              <button onClick={() => onDisplay({ wbAuto: false, wb: [1, 1, 1] })}>{t('display.wbReset')}</button>
             </div>
           </>
         )}
-        <Field label="伪彩">
+        <Field label={t('display.palette')}>
           <select value={display.palette} onChange={e => onDisplay({ palette: Number(e.target.value) })}>
-            <option value={-1}>无</option>
-            {PALETTES.map((palette, index) => <option key={palette.id} value={index}>{palette.label}</option>)}
+            <option value={-1}>{t('display.paletteNone')}</option>
+            {PALETTES.map((palette, index) => <option key={palette.id} value={index}>{t(palette.labelKey)}</option>)}
           </select>
         </Field>
         {!yuv && format && (
           <label className="check">
             <input type="checkbox" checked={display.clip} onChange={e => onDisplay({ clip: e.target.checked })} />
-            过曝 / 欠曝高亮
+            {t('display.clip')}
           </label>
         )}
       </section>

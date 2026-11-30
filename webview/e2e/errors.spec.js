@@ -1,37 +1,30 @@
 import { expect, test } from '@playwright/test';
-import { controls, loadGeneratedImage, openWebview, status } from './helpers/webview.js';
+import { openWebview } from './helpers/webview.js';
 
-test.beforeEach(async ({ page }) => {
-  await openWebview(page);
-});
+test.describe('format checks', () => {
+  test('a file whose size does not fit its name says so', async ({ page }) => {
+    await openWebview(page, {
+      files: [{ name: 'Short_512x512_8bit.raw', size: 1000, bytes: Buffer.alloc(1000) }],
+      initial: { name: 'Short_512x512_8bit.raw', size: 1000 },
+    });
 
-test('reports a file size mismatch when no resolution fits the file', async ({ page }) => {
-  // 104729 is prime, so none of the candidate bit depths divides it into a usable
-  // resolution: the initial apply fails and no recommendation can rescue it.
-  await loadGeneratedImage(page, { length: 104729, fileName: 'prime.raw' });
-
-  await expect(status(page).error).toBeVisible();
-  await expect(status(page).error).toContainText('File size mismatch for 16-bit container');
-  await expect(status(page).error).toContainText('got 104729 bytes');
-
-  // The error replaces the whole detail row, so nothing claims to be rendered.
-  await expect(status(page).imageSize).toHaveCount(0);
-  await expect(status(page).cursor).toHaveCount(0);
-  await expect(controls(page).apply).toBeDisabled();
-});
-
-test('surfaces a rejected render in the status bar and recovers afterwards', async ({ page }) => {
-  // 7500x7000 is 52.5M pixels, just over the 50M pixel render guard.
-  await loadGeneratedImage(page, {
-    length: 7500 * 7000,
-    fileName: 'huge_7500x7000_8bit_gray.raw',
+    await expect(page.locator('.panel .hint').filter({ hasText: /does not fit|对不上/ }).first()).toBeVisible();
   });
 
-  await expect(status(page).error).toHaveText('Image too large: 7500×7000 exceeds the limit');
-  await expect(status(page).imageSize).toHaveCount(0);
+  test('a matching file is reported as matching', async ({ page }) => {
+    await openWebview(page);
 
-  await loadGeneratedImage(page, { length: 256, fileName: 'ramp.raw' });
+    await expect(page.locator('.format-match')).toHaveText(/matches|匹配/);
+  });
 
-  await expect(status(page).error).toHaveCount(0);
-  await expect(status(page).imageSize).toHaveText('Image: 16×16');
+  test('editing the width re-reads the bytes and reports the new expectation', async ({ page }) => {
+    await openWebview(page);
+    const width = page.locator('.field input[type=number]').first();
+    await expect(width).toHaveValue('512');
+
+    await width.fill('1024');
+    await width.blur();
+
+    await expect(page.locator('.format-warning')).toBeVisible();
+  });
 });

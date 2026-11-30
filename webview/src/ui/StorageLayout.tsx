@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { lineBytes } from '../core/layout';
+import { useT } from '../i18nContext';
 import type { PixelPoint } from './Viewer';
 import type { RawFormat } from '../core/types';
 
@@ -60,11 +61,12 @@ function selectedGroup(format: RawFormat, bytes?: Uint8Array, point?: PixelPoint
 }
 
 function ByteRows({ bytes, values, selected }: { bytes: BitGroup[][]; values?: Uint8Array; selected?: number }) {
+  const t = useT();
   return (
     <div className="byte-diagram">
-      <table aria-label="文件字节与像素位对应关系">
+      <table aria-label={t('layout.table')}>
         <thead><tr>
-          <th scope="col">字节</th>
+          <th scope="col">{t('layout.byte')}</th>
           {Array.from({ length: 8 }, (_, index) => <th scope="col" key={index}>{7 - index}</th>)}
         </tr></thead>
         <tbody>
@@ -77,7 +79,7 @@ function ByteRows({ bytes, values, selected }: { bytes: BitGroup[][]; values?: U
                   return (
                     <td key={column} data-pixel={pixel ?? undefined} data-selected={pixel === selected || undefined}>
                       {values && <strong className="byte-value">{(values[index] >> (7 - column)) & 1}</strong>}
-                      {pixel === null ? <span aria-label="填充位">—</span> : <>P{pixel}<sub>{bit}</sub></>}
+                      {pixel === null ? <span aria-label={t('layout.padding')}>—</span> : <>P{pixel}<sub>{bit}</sub></>}
                     </td>
                   );
               })}
@@ -90,6 +92,7 @@ function ByteRows({ bytes, values, selected }: { bytes: BitGroup[][]; values?: U
 }
 
 export function StorageLayout({ format, bytes, lockedPixel }: { format: RawFormat; bytes?: Uint8Array; lockedPixel: PixelPoint | null }) {
+  const t = useT();
   const { storage, align, bits } = format;
   const group = selectedGroup(format, bytes, lockedPixel);
   const hasSelection = group !== null;
@@ -105,28 +108,31 @@ export function StorageLayout({ format, bytes, lockedPixel }: { format: RawForma
   }, [hasSelection, lockedPixel]);
   return (
     <details ref={details} className="advanced-settings storage-layout">
-      <summary>查看排布</summary>
-      <p className="hint">每格 1 位。表头是字节内位号，下标是像素位号。B0 最先读取，P0 是首个像素，横线表示填充位。</p>
+      <summary>{t('layout.expand')}</summary>
+      <p className="hint">{t('layout.intro')}</p>
       {group && lockedPixel ? (
         <p className="layout-selection" role="status">
-          像素 ({lockedPixel.x}, {lockedPixel.y}) · P{group.selected}<br />
-          {storage.kind === 'packed' ? '组起始偏移' : '像素起始偏移'} {hex(group.offset)}
+          {t('layout.pixel', { x: lockedPixel.x, y: lockedPixel.y, index: group.selected })}<br />
+          {t(storage.kind === 'packed' ? 'layout.groupOffset' : 'layout.pixelOffset')} {hex(group.offset)}
         </p>
       ) : (
-        <p className="hint">单击图像锁定像素，即可查看实际字节。</p>
+        <p className="hint">{t('layout.pinHint')}</p>
       )}
       {storage.kind === 'byte' && (
         <ByteRows bytes={(group ? [0] : [0, 1]).map(pixel => [{ pixel, high: 7, low: 0 }])} {...live} />
       )}
       {storage.kind === 'short' && (
         <>
-          <p className="hint">{storage.byteOrder === 'le' ? '小端 · 低字节先存' : '大端 · 高字节先存'} · {bits} 位有效{word !== null && <> · 容器值 {hex(word, 4)}</>}</p>
+          <p className="hint">
+            {t(storage.byteOrder === 'le' ? 'layout.little' : 'layout.big')} · {t('layout.validBits', { bits })}
+            {word !== null && t('layout.containerValue', { value: hex(word, 4) })}
+          </p>
           {align === 'auto' && bits < 16 ? (
             <>
-              <p className="hint">自动模式会根据样本推断显示量程。下面是当前有效位深的两种排布。</p>
+              <p className="hint">{t('layout.autoHint')}</p>
               <div className="layout-variants">
-                <div><span>MSB 高位对齐</span><ByteRows bytes={shortBytes(bits, true, storage.byteOrder === 'be')} {...live} /></div>
-                <div><span>LSB 低位对齐</span><ByteRows bytes={shortBytes(bits, false, storage.byteOrder === 'be')} {...live} /></div>
+                <div><span>{t('layout.msb')}</span><ByteRows bytes={shortBytes(bits, true, storage.byteOrder === 'be')} {...live} /></div>
+                <div><span>{t('layout.lsb')}</span><ByteRows bytes={shortBytes(bits, false, storage.byteOrder === 'be')} {...live} /></div>
               </div>
             </>
           ) : (
@@ -136,7 +142,9 @@ export function StorageLayout({ format, bytes, lockedPixel }: { format: RawForma
       )}
       {storage.kind === 'packed' && (
         <>
-          <p className="hint">当前解码器的一整组 · {storage.bits === 12 ? 2 : 4} 个像素。高 8 位各占一个字节，低 {storage.bits - 8} 位放在末尾的共享字节。</p>
+          <p className="hint">
+            {t('layout.packedGroup', { count: storage.bits === 12 ? 2 : 4, low: storage.bits - 8 })}
+          </p>
           <ByteRows bytes={packedBytes(storage.bits, group?.pixels ?? (storage.bits === 12 ? 2 : 4))} {...live} />
         </>
       )}

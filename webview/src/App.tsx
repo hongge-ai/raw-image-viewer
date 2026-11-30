@@ -5,6 +5,7 @@ import { classify, interpretRaw } from './core/parseName';
 import { DEFAULT_DISPLAY } from './core/types';
 import type { DisplayParams, RawFormat } from './core/types';
 import type { FileEntry, Loaded } from './fileEntry';
+import { setAppLocale, useI18n } from './i18nContext';
 import { collectDroppedFiles } from './ui/droppedFiles';
 import { FileList } from './ui/FileList';
 import { Histogram } from './ui/Histogram';
@@ -13,6 +14,7 @@ import { useFrame } from './ui/useFrame';
 import { Viewer } from './ui/Viewer';
 import type { PixelPoint, ViewerApi, ViewPosition } from './ui/Viewer';
 import { onHostInit, vscode } from './vscode';
+import type { HostInit } from './vscode';
 
 const byName = (a: FileEntry, b: FileEntry) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
@@ -22,22 +24,54 @@ const nextId = (() => {
 })();
 
 /** Decode a standard image for display and keep its pixels for the readout. */
-async function decodeImage(file: File): Promise<Loaded> {
-  const bitmap = await createImageBitmap(file);
+async function decodeImage(blob: Blob): Promise<Loaded> {
+  const bitmap = await createImageBitmap(blob);
   const canvas = document.createElement('canvas');
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('无法创建 2D 画布');
+  if (!context) throw new Error('canvas');
   context.drawImage(bitmap, 0, 0);
   const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
   return { bitmap, rgba: data, width: bitmap.width, height: bitmap.height };
 }
 
+/** The file's bytes, from the browser picker or from the host's webview URI. */
+async function readBytes(entry: FileEntry): Promise<Uint8Array> {
+  if (entry.uri) {
+    const response = await fetch(entry.uri);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  return new Uint8Array(await entry.file!.arrayBuffer());
+}
+
+/** The same file as a blob, for the browser's own image decoder. */
+async function readBlob(entry: FileEntry): Promise<Blob> {
+  if (entry.uri) {
+    const response = await fetch(entry.uri);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  }
+  return entry.file!;
+}
+
 /** Inside VS Code the editor supplies the file; the browser pickers stay hidden. */
 const inHost = vscode !== null;
 
+/** Turn one file name and size into an entry, interpreting RAW parameters from the name. */
+function makeEntry(name: string, size: number, source: { file?: File; uri?: string }): FileEntry {
+  const entry: FileEntry = { id: nextId(), name, size, kind: classify(name), ...source, notes: [] };
+  if (entry.kind === 'raw') {
+    const { format, notes } = interpretRaw(name, size);
+    entry.format = format;
+    entry.notes = notes;
+  }
+  return entry;
+}
+
 export default function App() {
+  const { t } = useI18n();
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return localStorage.getItem('raw-viewer-theme') === 'dark' ? 'dark' : 'light';
@@ -175,15 +209,7 @@ export default function App() {
   }, []);
 
   const addFiles = useCallback((list: FileList | File[]) => {
-    const added = Array.from(list).map((file): FileEntry => {
-      const entry: FileEntry = { id: nextId(), name: file.name, size: file.size, kind: classify(file.name), file, notes: [] };
-      if (entry.kind === 'raw') {
-        const { format, notes } = interpretRaw(file.name, file.size);
-        entry.format = format;
-        entry.notes = notes;
-      }
-      return entry;
-    });
+    const added = Array.from(list).map(file => makeEntry(file.name, file.size, { file }));
     if (!added.length) return;
     const key = (entry: FileEntry) => `${entry.name}|${entry.size}`;
     setFiles(previous => {
@@ -192,17 +218,18 @@ export default function App() {
     });
   }, []);
 
-  // VS Code hands the webview the URI of the document this editor was opened with.
-  useEffect(() => onHostInit(async init => {
-    try {
-      const response = await fetch(init.uri);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const buffer = await response.arrayBuffer();
-      addFiles([new File([buffer], init.fileName)]);
-    } catch (error) {
-      console.error('无法读取编辑器中的文件', error);
-    }
-  }), [addFiles]);
+  // The host lists the document's folder along with the document itself.
+  const addHostFolder = useCallback((init: HostInit) => {
+    setAppLocale(init.locale);
+    const entries = init.siblings.map(file => makeEntry(file.name, file.size, { uri: file.uri }));
+    if (!entries.length) entries.push(makeEntry(init.fileName, init.size, { uri: init.uri }));
+    setFiles(entries.sort(byName));
+    // The file the editor was opened with is the one to show.
+    const opened = entries.find(entry => entry.name === init.fileName);
+    setCurrentId(opened?.id ?? entries[0]?.id ?? null);
+  }, []);
+
+  useEffect(() => onHostInit(init => addHostFolder(init)), [addHostFolder]);
 
   // The first file in list order is shown until the user picks another.
   useEffect(() => {
@@ -217,17 +244,17 @@ export default function App() {
     (async () => {
       try {
         const loaded = entry.kind === 'image'
-          ? await decodeImage(entry.file)
-          : { bytes: new Uint8Array(await entry.file.arrayBuffer()) };
+          ? await decodeImage(await readBlob(entry))
+          : { bytes: await readBytes(entry) };
         patchEntry(entry.id, { loaded });
       } catch (e) {
-        patchEntry(entry.id, { error: `读取失败：${e instanceof Error ? e.message : String(e)}` });
+        patchEntry(entry.id, { error: `${t('files.readFailed')}: ${e instanceof Error ? e.message : String(e)}` });
       } finally {
         loading.current.delete(entry.id);
       }
     })();
     }
-  }, [current, reference, patchEntry]);
+  }, [current, reference, patchEntry, t]);
 
   // Arrow keys walk the file list; F fits the image, as in most viewers.
   useEffect(() => {
@@ -285,7 +312,7 @@ export default function App() {
 
   const message = current?.error
     ?? frame.error
-    ?? (current ? (current.loaded ? null : '正在读取…') : null);
+    ?? (current ? (current.loaded ? null : t('app.reading')) : null);
 
   const primarySample = pixel && frame.readout?.(pixel.x, pixel.y);
   const referenceSample = pixel && comparison.readout?.(pixel.x, pixel.y);
@@ -317,23 +344,23 @@ export default function App() {
       }}
     >
       <header className="workspace-bar">
-        <div className="workspace-brand"><span aria-hidden="true" className="workspace-mark" />RAW 看图</div>
-        <button className="primary-button" hidden={!current || inHost} onClick={() => filePicker.current?.click()}>打开文件</button>
-        <button className="wide-toggle" aria-controls="workspace-files" aria-expanded={!!current && !filesHidden} disabled={!current} onClick={() => setFilesHidden(!filesHidden)}>文件</button>
-        <button className="narrow-toggle" aria-controls="workspace-files" aria-expanded={side === 'files'} onClick={() => setSide(side === 'files' ? null : 'files')}>文件</button>
+        <div className="workspace-brand"><span aria-hidden="true" className="workspace-mark" />{t('app.brand')}</div>
+        <button className="primary-button" hidden={!current || inHost} onClick={() => filePicker.current?.click()}>{t('app.openFiles')}</button>
+        <button className="wide-toggle" aria-controls="workspace-files" aria-expanded={!!current && !filesHidden} disabled={!current} onClick={() => setFilesHidden(!filesHidden)}>{t('app.files')}</button>
+        <button className="narrow-toggle" aria-controls="workspace-files" aria-expanded={side === 'files'} onClick={() => setSide(side === 'files' ? null : 'files')}>{t('app.files')}</button>
         <div className="workspace-filename" />
         <div className="workspace-tools">
-          <button aria-pressed={!!reference} disabled={files.length < 2} onClick={toggleComparison}>对比</button>
-          {!reference && <button disabled={!frame.source} onClick={fitViews}>适应窗口</button>}
+          <button aria-pressed={!!reference} disabled={files.length < 2} onClick={toggleComparison}>{t('app.compare')}</button>
+          {!reference && <button disabled={!frame.source} onClick={fitViews}>{t('app.fit')}</button>}
           <button disabled={!frame.source && !comparison.source} onClick={() => {
             viewerApi.current?.actual();
             if (!linked || !frame.source) referenceApi.current?.actual();
           }}>1:1</button>
         </div>
-        <button className="wide-toggle" aria-controls="workspace-panel" aria-expanded={!!current && !panelHidden} disabled={!current} onClick={() => setPanelHidden(!panelHidden)}>检查</button>
-        <button className="narrow-toggle" aria-controls="workspace-panel" aria-expanded={side === 'panel'} disabled={!current} onClick={() => setSide(side === 'panel' ? null : 'panel')}>检查</button>
+        <button className="wide-toggle" aria-controls="workspace-panel" aria-expanded={!!current && !panelHidden} disabled={!current} onClick={() => setPanelHidden(!panelHidden)}>{t('app.inspect')}</button>
+        <button className="narrow-toggle" aria-controls="workspace-panel" aria-expanded={side === 'panel'} disabled={!current} onClick={() => setSide(side === 'panel' ? null : 'panel')}>{t('app.inspect')}</button>
         <button className="theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
-          {theme === 'light' ? '深色' : '浅色'}
+          {t(theme === 'light' ? 'app.dark' : 'app.light')}
         </button>
       </header>
       <div className="workspace-files" id="workspace-files">
@@ -347,56 +374,56 @@ export default function App() {
       />
       </div>
       <main className="workspace-main" style={reference ? { gridTemplateRows: "auto minmax(0, 1fr) auto" } : undefined}>
-        {reference && <div className="comparison-tools" role="group" aria-label="对比视图模式">
-          <button aria-pressed={!linked} onClick={fitViews}>各自适应</button>
-          <button aria-pressed={linked} onClick={linkViews}>同坐标、同倍率联动</button>
+        {reference && <div className="comparison-tools" role="group" aria-label={t('viewer.compareMode')}>
+          <button aria-pressed={!linked} onClick={fitViews}>{t('viewer.fitEach')}</button>
+          <button aria-pressed={linked} onClick={linkViews}>{t('viewer.linkViews')}</button>
         </div>}
         <div className={reference ? 'workspace-views comparing' : 'workspace-views'}>
           <div className="view-pane">
-            {reference && <div className="view-label" title={current?.name}>A <span>{current?.name}</span></div>}
+            {reference && <div className="view-label" title={current?.name}>{t('viewer.a')} <span>{current?.name}</span></div>}
             <div className="stage-cell">
               <Viewer source={frame.source} params={frame.params} readout={frame.readout} notice={message} api={viewerApi}
                 pixel={pixel} locked={locked} onPixel={inspect} onNavigate={navigate} />
         {!current && (
           <div className="stage-open">
-            <h1>检查原始图像</h1>
+            <h1>{t('app.emptyTitle')}</h1>
             {inHost ? (
-              <span>在 VS Code 资源管理器中双击 RAW 文件打开</span>
+              <span>{t('app.emptyHost')}</span>
             ) : (
               <>
-                <button className="primary-button" onClick={() => filePicker.current?.click()}>打开文件</button>
-                <button onClick={() => folderPicker.current?.click()}>打开文件夹</button>
-                <span>拖入 RAW、YUV 或普通图片</span>
+                <button className="primary-button" onClick={() => filePicker.current?.click()}>{t('app.openFiles')}</button>
+                <button onClick={() => folderPicker.current?.click()}>{t('app.openFolder')}</button>
+                <span>{t('app.dropHint')}</span>
               </>
             )}
-            {onLoadExamples && <button className="example-link" onClick={onLoadExamples}>试用 RAW 样图</button>}
+            {onLoadExamples && <button className="example-link" onClick={onLoadExamples}>{t('app.trySamples')}</button>}
           </div>
         )}
             </div>
           </div>
           {reference && (
             <div className="view-pane">
-              <label className="view-label">B 参考
-                <select aria-label="参考图像" value={reference.id} onChange={event => setReferenceId(event.target.value)}>
+              <label className="view-label">{t('viewer.b')}
+                <select aria-label={t('viewer.referenceImage')} value={reference.id} onChange={event => setReferenceId(event.target.value)}>
                   {files.filter(entry => entry.id !== currentId).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                 </select>
               </label>
               <div className="stage-cell">
                 <Viewer source={comparison.source} params={comparison.params} readout={comparison.readout} api={referenceApi}
-                  notice={reference.error ?? comparison.error ?? (reference.loaded ? null : '正在读取…')}
+                  notice={reference.error ?? comparison.error ?? (reference.loaded ? null : t('app.reading'))}
                   pixel={pixel} locked={locked} onPixel={inspect} onNavigate={navigate} />
               </div>
             </div>
           )}
         </div>
-        <div className="pixel-bar" aria-label="像素检查">
-          <span>{pixel ? (locked ? '已锁定' : '像素') : current ? '悬停读取像素，单击锁定' : '等待图像'}</span>
+        <div className="pixel-bar" aria-label={t('viewer.pixelInspect')}>
+          <span>{pixel ? t(locked ? 'viewer.locked' : 'viewer.pixel') : current ? t('viewer.pixelHint') : t('viewer.waiting')}</span>
           {pixel && <output className="pixel-coordinate">{pixel.x}, {pixel.y}</output>}
           {pixel && <div className="pixel-samples">
-            <code>{reference && <b>A</b>}{primarySample ?? '超出图像'}</code>
-            {reference && <code><b>B</b>{referenceSample ?? '超出图像'}</code>}
+            <code>{reference && <b>A</b>}{primarySample ?? t('viewer.outOfBounds')}</code>
+            {reference && <code><b>B</b>{referenceSample ?? t('viewer.outOfBounds')}</code>}
           </div>}
-          {locked && <button onClick={() => { setLocked(false); setPixel(null); }}>解锁</button>}
+          {locked && <button onClick={() => { setLocked(false); setPixel(null); }}>{t('viewer.unlock')}</button>}
         </div>
       </main>
       <div className="workspace-panel" id="workspace-panel">
@@ -422,7 +449,7 @@ export default function App() {
         )
         : null}
       </div>
-      {side && <button className="drawer-backdrop" aria-label="关闭侧栏" onClick={() => setSide(null)} />}
+      {side && <button className="drawer-backdrop" aria-label={t('app.closeDrawer')} onClick={() => setSide(null)} />}
       <input
         ref={filePicker}
         type="file"
@@ -443,7 +470,7 @@ export default function App() {
           event.target.value = '';
         }}
       />
-      {dropping && <div className="drop-overlay">松开以打开文件</div>}
+      {dropping && <div className="drop-overlay">{t('app.dropOverlay')}</div>}
     </div>
   );
 }

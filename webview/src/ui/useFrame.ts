@@ -92,7 +92,7 @@ export function useFrame(entry: FileEntry | null, display: DisplayParams): Frame
           };
         }
         const levels: Levels = override
-          ? { ...override, note: '手动设置的量程' }
+          ? { ...override, note: [{ key: 'levels.manual' }] }
           : levelsFor(format, slice.flat ? pixelStats(slice.flat) : sampledStats(slice.sample, width, height), slice.containerMax);
         const { storage } = format;
         return {

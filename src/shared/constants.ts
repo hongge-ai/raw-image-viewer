@@ -28,6 +28,24 @@ export const STORAGE_MODES = [
   'word16'
 ] as const;
 
+/**
+ * Extensions listed next to the open document. Headerless sensor and video data
+ * has no single extension, so the common spellings are all accepted.
+ */
+export const RAW_FILE_EXTENSIONS = [
+  'raw', 'bin', 'rggb', 'bggr', 'grbg', 'gbrg',
+  'yuv', 'nv12', 'nv21', 'nv16', 'nv61', 'i420', 'yv12', 'yuyv', 'uyvy', 'yvyu', 'vyuy',
+  'p010', 'p210', 'p016', 'p216',
+] as const;
+
+export const IMAGE_FILE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'avif'] as const;
+
+/** Files the viewer offers in its sequence list. */
+export const VIEWABLE_FILE_EXTENSIONS = new Set<string>([
+  ...RAW_FILE_EXTENSIONS,
+  ...IMAGE_FILE_EXTENSIONS,
+]);
+
 export const COMMON_RESOLUTIONS = [
   { name: 'VGA', width: 640, height: 480 },
   { name: 'HD', width: 1280, height: 720 },

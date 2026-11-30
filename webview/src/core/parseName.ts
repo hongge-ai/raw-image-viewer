@@ -1,6 +1,7 @@
 import { defaultFormat, withStorage, withType } from './formats';
 import { bytesPerPixel, neededBytes } from './layout';
 import { BIT_DEPTHS } from './types';
+import type { Note } from '../fileEntry';
 import type { Align, BitDepth, Cfa, PackedBits, RawFormat, SampleType, YuvOrder } from './types';
 
 export type FileKind = 'raw' | 'image';
@@ -131,24 +132,30 @@ function variants(base: RawFormat, hints: Hints): RawFormat[] {
   return readings;
 }
 
-function describe(base: RawFormat, chosen: RawFormat, hintedBits: boolean): string[] {
-  if (chosen.type.startsWith('yuv') && base.type !== chosen.type) return [`文件大小符合 YUV${chosen.type.slice(3)}，按此解析`];
-  if (chosen.storage.kind === 'short' && base.storage.kind === 'byte') {
-    return [hintedBits ? '文件名标注 8 位，但每个像素占 2 字节，已按 16 位容器解析' : '文件名未标注位深；每个像素占 2 字节，按 16 位容器解析'];
+function describe(base: RawFormat, chosen: RawFormat, hintedBits: boolean): Note[] {
+  if (chosen.type.startsWith('yuv') && base.type !== chosen.type) {
+    return [{ key: 'note.yuvBySize', params: { layout: chosen.type.slice(3) } }];
   }
-  if (chosen.storage.kind === 'byte' && base.storage.kind === 'short') return [`文件名标注 ${base.bits} 位，但每个像素只占 1 字节，已按 8 位解析`];
-  if (chosen.storage.kind === 'packed') return [`文件名标注了打包格式，按 MIPI RAW${chosen.storage.bits} 解析`];
-  if (base.storage.kind === 'packed') return ['文件名标注了 MIPI 打包，但文件大小对不上，按每像素 2 字节解析'];
+  if (chosen.storage.kind === 'short' && base.storage.kind === 'byte') {
+    return [{ key: hintedBits ? 'note.shortOverByte' : 'note.shortNoDepth' }];
+  }
+  if (chosen.storage.kind === 'byte' && base.storage.kind === 'short') {
+    return [{ key: 'note.byteOverShort', params: { bits: base.bits } }];
+  }
+  if (chosen.storage.kind === 'packed') {
+    return [{ key: 'note.packedByHint', params: { bits: chosen.storage.bits } }];
+  }
+  if (base.storage.kind === 'packed') return [{ key: 'note.packedMismatch' }];
   return [];
 }
 
 /** Work out dimensions, data type and storage from a headerless file's name and size. */
-export function interpretRaw(name: string, size: number): { format: RawFormat; notes: string[] } {
-  const notes: string[] = [];
+export function interpretRaw(name: string, size: number): { format: RawFormat; notes: Note[] } {
+  const notes: Note[] = [];
   const hints = readHints(name, size);
   let base = withType(defaultFormat(), hints.yuv ?? (hints.cfa ? 'bayer' : 'mono'));
   if (hints.cfa && hints.cfa !== 'bayer') base.cfa = hints.cfa;
-  else if (hints.cfa === 'bayer') notes.push('文件名未标注拜耳相位，默认按 RGGB');
+  else if (hints.cfa === 'bayer') notes.push({ key: 'note.defaultCfa' });
   if (hints.order) base.yuv.order = hints.order;
   if (hints.bits) {
     // More than 8 bits only fit the 16-bit container; packing is decided further below.
@@ -165,9 +172,11 @@ export function interpretRaw(name: string, size: number): { format: RawFormat; n
     if (fit) {
       format = { ...fit.variant, width: named[0], height: named[1] };
       notes.push(...describe(base, format, !!hints.bits));
-      if (fit.need !== size) notes.push(`文件比这张图多 ${size - fit.need} 字节，按前 ${fit.need} 字节解析`);
+      if (fit.need !== size) {
+        notes.push({ key: 'note.trailingBytes', params: { extra: size - fit.need, used: fit.need } });
+      }
     } else {
-      notes.push(`文件名标注 ${named[0]}×${named[1]}，但文件只有 ${size} 字节，对不上`);
+      notes.push({ key: 'note.sizeMismatch', params: { width: named[0], height: named[1], size } });
     }
   }
   if (!format) {
@@ -175,10 +184,10 @@ export function interpretRaw(name: string, size: number): { format: RawFormat; n
     const guess = variants(base, hints).flatMap(variant => candidateSizes(size, variant, 1).map(([w, h]) => ({ variant, w, h })))[0];
     if (guess) {
       format = { ...guess.variant, width: guess.w, height: guess.h };
-      notes.push(`按文件大小推测为 ${guess.w}×${guess.h}`);
+      notes.push({ key: 'note.guessedSize', params: { width: guess.w, height: guess.h } });
     } else {
       format = base;
-      notes.push('无法从文件名和文件大小推断尺寸，请在右侧手动填写宽高');
+      notes.push({ key: 'note.noSize' });
     }
   }
   return { format, notes };

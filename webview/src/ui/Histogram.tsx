@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useT } from '../i18nContext';
 import type { PixelBuffer } from '../core/raw';
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function Histogram({ slice, width, height, yuv }: Props) {
+  const t = useT();
   const bins = useMemo(() => {
     const counts = new Uint32Array(128);
     const step = Math.max(1, Math.ceil(Math.sqrt(width * height / 250_000))) | 1;
@@ -24,8 +26,8 @@ export function Histogram({ slice, width, height, yuv }: Props) {
 
   return (
     <section className="panel-section">
-      <h3>{yuv ? 'Y 分量直方图' : '原始采样直方图'}</h3>
-      <svg className="histogram" viewBox="0 0 128 48" preserveAspectRatio="none" role="img" aria-label="采样值分布">
+      <h3>{t(yuv ? 'histogram.y' : 'histogram.raw')}</h3>
+      <svg className="histogram" viewBox="0 0 128 48" preserveAspectRatio="none" role="img" aria-label={t('histogram.label')}>
         {bins.map((fraction, index) => (
           <rect key={index} x={index} y={48 * (1 - fraction)} width={1} height={48 * fraction} />
         ))}

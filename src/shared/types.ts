@@ -7,6 +7,16 @@ export interface WebviewMessage {
   requestId?: number;
 }
 
+/**
+ * A file that sits next to the document in the same folder. The webview reads it
+ * by fetching `uri`, which the host derives with `asWebviewUri`.
+ */
+export interface SiblingFile {
+  name: string;
+  size: number;
+  uri: string;
+}
+
 export interface InitMessage extends WebviewMessage {
   type: 'init';
   body: {
@@ -16,9 +26,22 @@ export interface InitMessage extends WebviewMessage {
     size: number;
     /** Webview URI of the file. The webview fetches the bytes itself. */
     uri: string;
+    /** Other readable files in the same folder, sorted by name. */
+    siblings: SiblingFile[];
     /** VS Code UI language (e.g. "en", "en-us", "zh-cn") */
     locale?: string;
   };
+}
+
+export interface SiblingsMessage extends WebviewMessage {
+  type: 'siblings';
+  body: {
+    siblings: SiblingFile[];
+  };
+}
+
+export interface RefreshMessage extends WebviewMessage {
+  type: 'refresh';
 }
 
 export interface ReadyMessage extends WebviewMessage {

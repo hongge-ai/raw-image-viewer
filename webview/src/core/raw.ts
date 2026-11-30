@@ -1,4 +1,5 @@
 import { chromaLineBytes, isYuv, lineBytes, neededBytes } from './layout';
+import { AppError } from './errors';
 import type { RawFormat } from './types';
 
 export interface PixelBuffer {
@@ -98,9 +99,15 @@ function yuvReaders(bytes: Uint8Array, format: RawFormat): Pick<PixelBuffer, 'sa
 /** View the file's bytes as one image according to the format. */
 export function slicePixels(fileBytes: Uint8Array, format: RawFormat): PixelBuffer {
   const needed = neededBytes(format);
-  if (needed === null) throw new Error('请先在右侧填写图像的宽和高');
+  if (needed === null) throw new AppError('error.noSize');
   if (fileBytes.byteLength < needed) {
-    throw new Error(`文件只有 ${fileBytes.byteLength} 字节，按 ${format.width}×${format.height} ${format.type.toUpperCase()} 需要 ${needed} 字节`);
+    throw new AppError('error.notEnoughData', {
+      actual: fileBytes.byteLength,
+      width: format.width,
+      height: format.height,
+      type: format.type.toUpperCase(),
+      needed,
+    });
   }
   const bytes = fileBytes.subarray(0, needed);
   const max = containerMax(format);

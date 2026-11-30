@@ -1,4 +1,5 @@
 import { yuvOrderIndex } from '../core/layout';
+import { AppError } from '../core/errors';
 import type { Cfa, Demosaic, YuvFormat } from '../core/types';
 import { LUT_WIDTH, PALETTES, buildLut } from './palettes';
 import { DEMOSAIC_FS, DISPLAY_FS, FULLSCREEN_VS, YUV_FS } from './shaders';
@@ -69,24 +70,26 @@ function yuvTransform(yuv: YuvFormat): { luma: [number, number]; chroma: [number
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
-  if (!shader) throw new Error('无法创建着色器');
+  if (!shader) throw new AppError('error.shaderCreate');
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    const reason = gl.getShaderInfoLog(shader) || (gl.isContextLost() ? '显卡上下文已丢失' : '显卡未给出原因');
-    throw new Error(`着色器编译失败：${reason}`);
+    const log = gl.getShaderInfoLog(shader);
+    throw new AppError('error.shaderCompile', {
+      reason: log || (gl.isContextLost() ? 'contextLost' : 'noReason'),
+    });
   }
   return shader;
 }
 
 function link(gl: WebGL2RenderingContext, source: string): WebGLProgram {
   const program = gl.createProgram();
-  if (!program) throw new Error('无法创建着色器程序');
+  if (!program) throw new AppError('error.shaderCreate');
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, FULLSCREEN_VS));
   gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, source));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`着色器链接失败：${gl.getProgramInfoLog(program) || '显卡未给出原因'}`);
+    throw new AppError('error.shaderLink', { reason: gl.getProgramInfoLog(program) || 'noReason' });
   }
   return program;
 }
@@ -157,7 +160,7 @@ export class RawRenderer {
       premultipliedAlpha: false,
       preserveDrawingBuffer: true,
     });
-    if (!gl) throw new Error('当前浏览器或显卡不支持 WebGL2，无法显示图像');
+    if (!gl) throw new AppError('error.noWebgl2');
     this.gl = gl;
     this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     // Half-float keeps values above white for the clipping marker; plain 8-bit is the fallback.
@@ -188,9 +191,9 @@ export class RawRenderer {
   setSource(source: FrameSource): void {
     const gl = this.gl;
     const [width, height] = sizeOf(source);
-    if (width <= 0 || height <= 0) throw new Error('图像尺寸为 0');
+    if (width <= 0 || height <= 0) throw new AppError('error.zeroSize');
     if (width > this.maxTextureSize || height > this.maxTextureSize) {
-      throw new Error(`图像 ${width}×${height} 超出显卡的纹理上限 ${this.maxTextureSize}，暂不支持分块显示`);
+      throw new AppError('error.textureLimit', { width, height, limit: this.maxTextureSize });
     }
 
     if (this.bytesTexture) gl.deleteTexture(this.bytesTexture);
@@ -229,7 +232,7 @@ export class RawRenderer {
     for (let attempt = 0; ; attempt++) {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.imageTexture, 0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) break;
-      if (attempt > 0 || this.rgbFormat === gl.RGBA8) throw new Error(`显卡无法创建 ${width}×${height} 的图像缓冲`);
+      if (attempt > 0 || this.rgbFormat === gl.RGBA8) throw new AppError('error.textureCreate', { width, height });
       this.rgbFormat = gl.RGBA8;
       gl.deleteTexture(this.imageTexture);
       this.imageTexture = this.allocateImage(width, height, this.rgbFormat);
@@ -270,7 +273,7 @@ export class RawRenderer {
     const rows = Math.ceil(bytes.byteLength / stride);
     const limit = this.maxTextureSize;
     if (stride > limit || rows > limit) {
-      throw new Error(`数据每行 ${stride} 字节、共 ${rows} 行，超出显卡的纹理上限 ${limit}，暂不支持分块显示`);
+      throw new AppError('error.strideLimit', { stride, rows, limit });
     }
     // A partial last row has to be padded out to a whole texture line.
     this.byteCount = stride * rows;

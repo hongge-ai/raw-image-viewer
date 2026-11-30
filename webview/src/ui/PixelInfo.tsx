@@ -1,7 +1,9 @@
 import { useHover } from './hoverStore';
+import { useT } from '../i18nContext';
 
 /** Readout of the pixel under the pointer, pinned to the corner of the viewer. */
 export function PixelInfo() {
+  const t = useT();
   const text = useHover();
-  return <div className="pixel-info">{text ?? '悬停查看像素 · 单击锁定'}</div>;
+  return <div className="pixel-info">{text ?? t('viewer.pixelHint')}</div>;
 }

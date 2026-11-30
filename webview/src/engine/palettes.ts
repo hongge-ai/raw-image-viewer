@@ -1,6 +1,7 @@
 export interface Palette {
   id: string;
-  label: string;
+  /** Message key for the name shown in the palette list. */
+  labelKey: string;
   /** RGB stops from darkest to brightest, spaced evenly over 0..1. */
   stops: [number, number, number][];
 }
@@ -9,22 +10,22 @@ export interface Palette {
 export const PALETTES: Palette[] = [
   {
     id: 'iron',
-    label: '铁红',
+    labelKey: 'palette.iron',
     stops: [[0, 0, 0.02], [0.25, 0, 0.4], [0.85, 0.05, 0.05], [1, 0.35, 0], [1, 0.85, 0.1], [1, 1, 0.96]],
   },
   {
     id: 'rainbow',
-    label: '彩虹',
+    labelKey: 'palette.rainbow',
     stops: [[0, 0, 0.5], [0, 0, 1], [0, 1, 1], [1, 1, 0], [1, 0, 0], [0.5, 0, 0]],
   },
   {
     id: 'fire',
-    label: '火焰',
+    labelKey: 'palette.fire',
     stops: [[0, 0, 0], [0.5, 0, 0], [1, 0.4, 0], [1, 1, 0], [1, 1, 1]],
   },
   {
     id: 'viridis',
-    label: '翠绿',
+    labelKey: 'palette.viridis',
     stops: [
       [0.267, 0.005, 0.329], [0.283, 0.141, 0.458], [0.254, 0.265, 0.53], [0.207, 0.372, 0.553],
       [0.164, 0.471, 0.558], [0.128, 0.567, 0.551], [0.135, 0.659, 0.518], [0.267, 0.749, 0.441],

@@ -16,11 +16,20 @@ export const vscode: VsCodeApi | null =
     ? window.acquireVsCodeApi()
     : null;
 
+/** A file in the same folder as the document, already resolved to a webview URI. */
+export interface SiblingFile {
+  name: string;
+  size: number;
+  uri: string;
+}
+
 export interface HostInit {
   fileName: string;
   size: number;
   /** Webview URI of the document the editor was opened with. */
   uri: string;
+  /** Other readable files in the same folder. */
+  siblings: SiblingFile[];
   locale?: string;
 }
 
