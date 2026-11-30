@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
+import { pngName } from './core/exportImage';
 import { isYuv } from './core/layout';
 import { classify, interpretRaw } from './core/parseName';
+import { changedEntries } from './core/reload';
 import { DEFAULT_DISPLAY } from './core/types';
 import { entriesToRelease } from './core/retention';
+import { withVersion } from './core/uri';
 import type { DisplayParams, RawFormat } from './core/types';
+import { renderPng } from './engine/renderer';
 import type { FileEntry, Loaded } from './fileEntry';
 import { setAppLocale, useI18n } from './i18nContext';
 import { collectDroppedFiles } from './ui/droppedFiles';
@@ -14,7 +18,7 @@ import { Panel } from './ui/Panel';
 import { useFrame } from './ui/useFrame';
 import { Viewer } from './ui/Viewer';
 import type { PixelPoint, ViewerApi, ViewPosition } from './ui/Viewer';
-import { onHostInit, vscode } from './vscode';
+import { onHostChanged, onHostInit, requestSavePng, vscode } from './vscode';
 import type { HostInit } from './vscode';
 
 const byName = (a: FileEntry, b: FileEntry) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -43,7 +47,7 @@ async function decodeImage(blob: Blob): Promise<Loaded> {
 /** The file's bytes, from the browser picker or from the host's webview URI. */
 async function readBytes(entry: FileEntry): Promise<Uint8Array> {
   if (entry.uri) {
-    const response = await fetch(entry.uri);
+    const response = await fetch(withVersion(entry.uri, entry.version));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
   }
@@ -53,19 +57,30 @@ async function readBytes(entry: FileEntry): Promise<Uint8Array> {
 /** The same file as a blob, for the browser's own image decoder. */
 async function readBlob(entry: FileEntry): Promise<Blob> {
   if (entry.uri) {
-    const response = await fetch(entry.uri);
+    const response = await fetch(withVersion(entry.uri, entry.version));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.blob();
   }
   return entry.file!;
 }
 
+/** PNG bytes as the one string a postMessage can carry without holding an array of numbers. */
+async function toBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  // One argument per byte would overflow the call stack on a large frame.
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(binary);
+}
+
 /** Inside VS Code the editor supplies the file; the browser pickers stay hidden. */
 const inHost = vscode !== null;
 
 /** Turn one file name and size into an entry, interpreting RAW parameters from the name. */
-function makeEntry(name: string, size: number, source: { file?: File; uri?: string }): FileEntry {
-  const entry: FileEntry = { id: nextId(), name, size, kind: classify(name), ...source, notes: [] };
+function makeEntry(name: string, size: number, source: { file?: File; uri?: string }, display: DisplayParams): FileEntry {
+  const entry: FileEntry = { id: nextId(), name, size, kind: classify(name), ...source, notes: [], display };
   if (entry.kind === 'raw') {
     const { format, notes } = interpretRaw(name, size);
     entry.format = format;
@@ -94,9 +109,10 @@ export default function App() {
 
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
-  const [display, setDisplay] = useState<DisplayParams>(DEFAULT_DISPLAY);
   const [dropping, setDropping] = useState(false);
   const [referenceId, setReferenceId] = useState<string | null>(null);
+  /** How the two images are shown together: side by side, or B stacked on A. */
+  const [compareMode, setCompareMode] = useState<'side' | 'difference' | 'blink'>('side');
   const [linked, setLinked] = useState(false);
   const linkedPosition = useRef<ViewPosition | null>(null);
   const [side, setSide] = useState<'files' | 'panel' | null>(null);
@@ -104,6 +120,8 @@ export default function App() {
   const [panelHidden, setPanelHidden] = useState(false);
   const [pixel, setPixel] = useState<PixelPoint | null>(null);
   const [locked, setLocked] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const referenceApi = useRef<ViewerApi | null>(null);
   const viewerApi = useRef<ViewerApi | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -111,11 +129,19 @@ export default function App() {
   const loading = useRef(new Set<string>());
   /** File ids in the order they were last shown, most recent first. */
   const useOrder = useRef<string[]>([]);
+  /** The settings a file added now starts with: the ones the open file is shown with. */
+  const recentDisplay = useRef<DisplayParams>(DEFAULT_DISPLAY);
 
   const current = files.find(entry => entry.id === currentId) ?? null;
+  // Display settings belong to the file, so a sequence with mixed formats keeps
+  // each frame's exposure, gamma and white balance when the user walks through it.
+  const display = current?.display ?? DEFAULT_DISPLAY;
+  recentDisplay.current = display;
   const frame = useFrame(current, display);
   const reference = files.find(entry => entry.id === referenceId) ?? null;
+  // The reference follows A's settings: a difference view must show data, not settings.
   const comparison = useFrame(reference, display);
+  const overlaying = reference !== null && compareMode !== 'side';
 
   const inspect = (point: PixelPoint | null, pin = false) => {
     setPixel(previous => previous?.x === point?.x && previous?.y === point?.y ? previous : point);
@@ -182,7 +208,8 @@ export default function App() {
   }, []);
 
   const navigate = (position: ViewPosition) => {
-    if (linked) syncViews(position);
+    // Stacked views show the same pixels, so they always move together.
+    if (linked || overlaying) syncViews(position);
   };
 
   const linkViews = () => {
@@ -191,14 +218,15 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!linked || !referenceId) return;
+    if (!(linked || overlaying) || !referenceId) return;
     const position = linkedPosition.current ?? viewerApi.current?.position() ?? referenceApi.current?.position();
     if (position) syncViews(position);
-  }, [linked, referenceId, frame.source, comparison.source, syncViews]);
+  }, [linked, overlaying, referenceId, frame.source, comparison.source, syncViews]);
 
   const toggleComparison = () => {
     if (reference) {
       setReferenceId(null);
+      setCompareMode('side');
       setLinked(false);
       linkedPosition.current = null;
     }
@@ -214,8 +242,17 @@ export default function App() {
     setFiles(previous => previous.map(entry => (entry.id === id ? { ...entry, ...patch } : entry)));
   }, []);
 
+  /**
+   * Store the result of a read only if the file has not changed since it started,
+   * so a frame written to during a slow load does not leave the old bytes on screen.
+   */
+  const patchReading = useCallback((id: string, version: number, patch: Partial<FileEntry>) => {
+    setFiles(previous => previous.map(entry =>
+      entry.id === id && (entry.version ?? 0) === version ? { ...entry, ...patch } : entry));
+  }, []);
+
   const addFiles = useCallback((list: FileList | File[]) => {
-    const added = Array.from(list).map(file => makeEntry(file.name, file.size, { file }));
+    const added = Array.from(list).map(file => makeEntry(file.name, file.size, { file }, recentDisplay.current));
     if (!added.length) return;
     const key = (entry: FileEntry) => `${entry.name}|${entry.size}`;
     setFiles(previous => {
@@ -227,8 +264,9 @@ export default function App() {
   // The host lists the document's folder along with the document itself.
   const addHostFolder = useCallback((init: HostInit) => {
     setAppLocale(init.locale);
-    const entries = init.siblings.map(file => makeEntry(file.name, file.size, { uri: file.uri }));
-    if (!entries.length) entries.push(makeEntry(init.fileName, init.size, { uri: init.uri }));
+    const base = recentDisplay.current;
+    const entries = init.siblings.map(file => makeEntry(file.name, file.size, { uri: file.uri }, base));
+    if (!entries.length) entries.push(makeEntry(init.fileName, init.size, { uri: init.uri }, base));
     // A new folder means new ids; the old ones would only grow the recent list.
     useOrder.current = [];
     setFiles(entries.sort(byName));
@@ -249,20 +287,21 @@ export default function App() {
     for (const entry of [current, reference]) {
       if (!entry || entry.loaded || entry.error || loading.current.has(entry.id)) continue;
     loading.current.add(entry.id);
+    const version = entry.version ?? 0;
     (async () => {
       try {
         const loaded = entry.kind === 'image'
           ? await decodeImage(await readBlob(entry))
           : { bytes: await readBytes(entry) };
-        patchEntry(entry.id, { loaded });
+        patchReading(entry.id, version, { loaded });
       } catch (e) {
-        patchEntry(entry.id, { error: `${t('files.readFailed')}: ${e instanceof Error ? e.message : String(e)}` });
+        patchReading(entry.id, version, { error: `${t('files.readFailed')}: ${e instanceof Error ? e.message : String(e)}` });
       } finally {
         loading.current.delete(entry.id);
       }
     })();
     }
-  }, [current, reference, patchEntry, t]);
+  }, [current, reference, patchReading, t]);
 
   // Files are shown in the order they were looked at, so the retention below
   // keeps the ones the user is most likely to return to.
@@ -316,6 +355,35 @@ export default function App() {
     if (folderPicker.current) folderPicker.current.webkitdirectory = true;
   }, []);
 
+  // The folder was written to: drop everything decoded for those files, and the
+  // reader re-reads whichever of them is on screen through a fresh URL.
+  useEffect(() => onHostChanged(changes => {
+    setFiles(previous => {
+      const hits = changedEntries(previous, changes);
+      if (!hits.length) return previous;
+      const sizes = new Map(hits.map(hit => [hit.index, hit.size]));
+      return previous.map((entry, index) => {
+        const size = sizes.get(index);
+        if (size === undefined) return entry;
+        entry.loaded?.bitmap?.close();
+        const next: FileEntry = {
+          ...entry,
+          size,
+          loaded: undefined,
+          error: undefined,
+          version: (entry.version ?? 0) + 1,
+        };
+        // A file that changed size reads differently, unless the user pinned a reading.
+        if (entry.kind === 'raw' && !entry.formatEdited) {
+          const { format, notes } = interpretRaw(entry.name, size);
+          next.format = format;
+          next.notes = notes;
+        }
+        return next;
+      });
+    });
+  }), []);
+
   const onLoadExamples = import.meta.env.DEV
     ? async () => {
       const { loadExamples } = await import('./dev/examples');
@@ -337,6 +405,46 @@ export default function App() {
     if (!current) return;
     const { format, notes } = interpretRaw(current.name, current.size);
     patchEntry(current.id, { format, notes, formatEdited: false, levelsOverride: undefined });
+  };
+
+  const patchDisplay = (patch: Partial<DisplayParams>) => {
+    if (!current) return;
+    patchEntry(current.id, { display: { ...display, ...patch } });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  /** Write the frame at its own resolution, with the display settings applied. */
+  const exportPng = async () => {
+    const source = frame.source;
+    if (!source || !frame.params || !current) return;
+    setExporting(true);
+    try {
+      const blob = await renderPng(source, frame.params);
+      const [width, height] = source.kind === 'image'
+        ? [source.bitmap.width, source.bitmap.height]
+        : [source.width, source.height];
+      const name = pngName(current.name, width, height);
+      if (vscode) {
+        requestSavePng(name, await toBase64(blob));
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        link.click();
+        URL.revokeObjectURL(url);
+        setToast(t('app.exported', { name }));
+      }
+    } catch (e) {
+      setToast(t('app.exportFailed', { reason: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const message = current?.error
@@ -385,6 +493,7 @@ export default function App() {
             viewerApi.current?.actual();
             if (!linked || !frame.source) referenceApi.current?.actual();
           }}>1:1</button>
+          <button disabled={!frame.source || exporting} onClick={exportPng}>{t('app.export')}</button>
         </div>
         <button className="wide-toggle" aria-controls="workspace-panel" aria-expanded={!!current && !panelHidden} disabled={!current} onClick={() => setPanelHidden(!panelHidden)}>{t('app.inspect')}</button>
         <button className="narrow-toggle" aria-controls="workspace-panel" aria-expanded={side === 'panel'} disabled={!current} onClick={() => setSide(side === 'panel' ? null : 'panel')}>{t('app.inspect')}</button>
@@ -404,15 +513,31 @@ export default function App() {
       </div>
       <main className="workspace-main" style={reference ? { gridTemplateRows: "auto minmax(0, 1fr) auto" } : undefined}>
         {reference && <div className="comparison-tools" role="group" aria-label={t('viewer.compareMode')}>
-          <button aria-pressed={!linked} onClick={fitViews}>{t('viewer.fitEach')}</button>
-          <button aria-pressed={linked} onClick={linkViews}>{t('viewer.linkViews')}</button>
+          <button aria-pressed={compareMode === 'side'} onClick={() => setCompareMode('side')}>{t('viewer.sideBySide')}</button>
+          <button aria-pressed={compareMode === 'difference'} onClick={() => setCompareMode('difference')}>{t('viewer.difference')}</button>
+          <button aria-pressed={compareMode === 'blink'} onClick={() => setCompareMode('blink')}>{t('viewer.blink')}</button>
+          {compareMode === 'side' && (
+            <>
+              <button aria-pressed={!linked} onClick={fitViews}>{t('viewer.fitEach')}</button>
+              <button aria-pressed={linked} onClick={linkViews}>{t('viewer.linkViews')}</button>
+            </>
+          )}
         </div>}
-        <div className={reference ? 'workspace-views comparing' : 'workspace-views'}>
+        <div className={reference ? (overlaying ? 'workspace-views overlaying' : 'workspace-views comparing') : 'workspace-views'}>
           <div className="view-pane">
             {reference && <div className="view-label" title={current?.name}>{t('viewer.a')} <span>{current?.name}</span></div>}
             <div className="stage-cell">
               <Viewer source={frame.source} params={frame.params} readout={frame.readout} notice={message} api={viewerApi}
                 pixel={pixel} locked={locked} onPixel={inspect} onNavigate={navigate} />
+              {overlaying && (
+                // B is stacked over A: a difference blend isolates what the two
+                // frames disagree on, and a blink makes a misaligned pixel jump.
+                <div className={`overlay-layer overlay-${compareMode}`} aria-hidden="true">
+                  <Viewer source={comparison.source} params={comparison.params} readout={null} api={referenceApi}
+                    notice={reference.error ?? comparison.error ?? (reference.loaded ? null : t('app.reading'))}
+                    pixel={null} locked={false} onPixel={() => {}} onNavigate={() => {}} chrome={false} />
+                </div>
+              )}
         {!current && (
           <div className="stage-open">
             <h1>{t('app.emptyTitle')}</h1>
@@ -430,7 +555,7 @@ export default function App() {
         )}
             </div>
           </div>
-          {reference && (
+          {reference && !overlaying && (
             <div className="view-pane">
               <label className="view-label">{t('viewer.b')}
                 <select aria-label={t('viewer.referenceImage')} value={reference.id} onChange={event => setReferenceId(event.target.value)}>
@@ -453,6 +578,7 @@ export default function App() {
             {reference && <code><b>B</b>{referenceSample ?? t('viewer.outOfBounds')}</code>}
           </div>}
           {locked && <button onClick={() => { setLocked(false); setPixel(null); }}>{t('viewer.unlock')}</button>}
+          {toast && <span className="pixel-toast" role="status">{toast}</span>}
         </div>
       </main>
       <div className="workspace-panel" id="workspace-panel">
@@ -473,7 +599,7 @@ export default function App() {
             onLevels={changeLevels}
             onLevelsAuto={() => current && patchEntry(current.id, { levelsOverride: undefined })}
             onReinterpret={reinterpret}
-            onDisplay={patch => setDisplay(previous => ({ ...previous, ...patch }))}
+            onDisplay={patchDisplay}
           />
         )
         : null}

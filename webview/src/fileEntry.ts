@@ -1,5 +1,5 @@
 import type { FileKind } from './core/parseName';
-import type { RawFormat } from './core/types';
+import type { DisplayParams, RawFormat } from './core/types';
 
 export interface Loaded {
   bytes?: Uint8Array;
@@ -26,8 +26,16 @@ export interface FileEntry {
   notes: Note[];
   /** User-set display range; absent while the range follows the automatic detection. */
   levelsOverride?: { black: number; white: number };
+  /** How this file is shown; absent until the file is shown for the first time. */
+  display?: DisplayParams;
   loaded?: Loaded;
   error?: string;
+  /**
+   * Bumped every time the file changes on disk. The bytes are fetched through a
+   * URI carrying it, so the browser hands out the new contents instead of a
+   * cached copy of the old ones.
+   */
+  version?: number;
 }
 
 /** A message key with the values it interpolates. */

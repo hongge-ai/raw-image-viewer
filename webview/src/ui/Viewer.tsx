@@ -36,6 +36,8 @@ interface Props {
   /** Shown over the canvas instead of an image. */
   notice?: string | null;
   api: RefObject<ViewerApi | null>;
+  /** The pixel outline and the zoom chip; off for a layer stacked over another view. */
+  chrome?: boolean;
 }
 
 interface View {
@@ -66,7 +68,7 @@ function sizeOf(source: FrameSource): [number, number] {
   return source.kind === 'image' ? [source.bitmap.width, source.bitmap.height] : [source.width, source.height];
 }
 
-export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, readout, notice, api }: Props) {
+export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, readout, notice, api, chrome = true }: Props) {
   const i18n = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<RawRenderer | null>(null);
@@ -376,9 +378,9 @@ export function Viewer({ pixel, locked, onPixel, onNavigate, source, params, rea
         onPointerLeave={onPointerLeave}
         onDoubleClick={onDoubleClick}
       />
-      <div ref={outlineRef} className="pixel-outline" />
+      {chrome && <div ref={outlineRef} className="pixel-outline" />}
       {message && <div className="stage-notice">{message}</div>}
-      {source && !message && (
+      {chrome && source && !message && (
         <output className="zoom-chip" aria-label={i18n.t('viewer.zoom')}>{Number(zoomPercent.toFixed(1))}%</output>
       )}
     </>

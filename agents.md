@@ -107,18 +107,22 @@ parseName 推断格式 → raw.ts 切出采样 → WebGL2 渲染
 | 文件 | 职责 | 改动影响 |
 | --- | --- | --- |
 | `extension.ts` | 注册命令、配置变化时提示重载 | 增删命令要同步 `package.json` 的 `contributes.commands` 和 `package.nls*.json` |
-| `provider.ts` | 自定义编辑器；`listSiblings` 列同目录文件 | 改消息协议要同步 `webview/src/vscode.ts` |
+| `provider.ts` | 自定义编辑器；`listSiblings` 列同目录文件；`watchFolder` 报告文件落盘；`savePng` 写导出图 | 改消息协议要同步 `webview/src/vscode.ts` |
 | `document.ts` | 只 `stat` 文件大小，**不读内容**；字节由 webview 自己 `fetch` | 不要加回 `readFile`，那是把 16 MB 帧读两遍 |
 
 ### Shared 层
 
 - `constants.ts`：`VIEW_TYPE_*`、`CONFIG_KEYS`、`isViewableFile`。扩展名白名单只在这里维护。
-- `types.ts`：`InitMessage`、`SiblingsMessage`、`SiblingFile`。**这是唯一的协议定义**，两边都不要各自重复声明。
+- `types.ts`：`InitMessage`、`SiblingsMessage`、`ChangedMessage`、`SavePngMessage`、`SiblingFile`。**这是唯一的协议定义**，两边都不要各自重复声明。
 
 ### Webview 层
 
 - `core/` 是纯函数，可以脱离浏览器测试；不要在这里引入 DOM 或 React。
 - 内存策略：只有当前、对照（A/B）和最近 3 个看过的场景保留解码字节，更早的由 `core/retention.ts` 释放，切回去时重新读。新增持有大缓冲的地方要跟着这条规则走。
+- 显示参数存在 `FileEntry.display` 上，按文件各记一份；`Panel` 改的是当前文件的那一份，A/B 对照里 B 跟随 A 的设置（差异视图必须只体现数据差异）。
+- 对照有三种：并排、差异（B 用 `mix-blend-mode: difference` 叠在 A 上）、闪烁（CSS 动画切 B 的透明度）。叠加时 B 的 `Viewer` 传 `chrome={false}` 并禁掉指针事件，交互只走 A。
+- 磁盘上的文件变了：宿主发 `changed`，webview 丢掉对应条目的 `loaded` 并把 `version` 加一；读取走 `withVersion()` 拼出的 URL，避免浏览器缓存回旧字节。读取回填用 `patchReading()` 校验版本，防止慢读把旧数据写回去。
+- PNG 导出在 webview 里渲染（`renderPng` 用离屏 canvas 按原分辨率重画），只把 base64 交给宿主写盘。这是唯一走 postMessage 的图像数据，且是用户主动导出。
 - `engine/renderer.ts` 的两趟渲染：第一趟把原始字节解码成线性 RGB，第二趟做显示变换（曝光、gamma、伪彩、过曝标记）。只有改变图像本身参数的改动才需要重跑第一趟。
 - `ui/Panel.tsx` 是检查面板，参数最多；`ui/Viewer.tsx` 负责缩放、平移、像素读数。
 - 界面文案**不得硬编码**，一律进 `i18n.ts`；`core/` 与 `engine/` 只返回消息键（`{key, params}` 或 `AppError`）。

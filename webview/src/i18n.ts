@@ -12,6 +12,9 @@ const en: Record<string, string> = {
   'app.inspect': 'Inspect',
   'app.compare': 'Compare',
   'app.fit': 'Fit',
+  'app.export': 'Export PNG',
+  'app.exported': 'Saved {name}',
+  'app.exportFailed': 'Could not export: {reason}',
   'app.dark': 'Dark',
   'app.light': 'Light',
   'app.openFiles': 'Open files',
@@ -44,6 +47,9 @@ const en: Record<string, string> = {
   'viewer.b': 'B reference',
   'viewer.referenceImage': 'Reference image',
   'viewer.compareMode': 'Comparison view mode',
+  'viewer.sideBySide': 'Side by side',
+  'viewer.difference': 'Difference',
+  'viewer.blink': 'Blink',
   'viewer.fitEach': 'Fit each',
   'viewer.linkViews': 'Same position, same zoom',
   'viewer.locked': 'Locked',
@@ -106,6 +112,7 @@ const en: Record<string, string> = {
   'panel.standardImage': 'Standard image, decoded by the renderer',
 
   'display.heading': 'Display',
+  'display.perFile': 'These settings are kept with this file',
   'display.demosaicMode': 'Display type',
   'display.gray': 'Gray',
   'display.mosaic': 'Bayer mosaic',
@@ -182,6 +189,7 @@ const en: Record<string, string> = {
   'error.textureLimit': 'The image {width}×{height} exceeds the GPU texture limit of {limit}; tiled display is not supported yet',
   'error.textureCreate': 'The GPU could not allocate a {width}×{height} image buffer',
   'error.strideLimit': 'Each line has {stride} bytes over {rows} rows, which exceeds the GPU texture limit of {limit}; tiled display is not supported yet',
+  'error.exportFailed': 'the canvas produced no image',
 };
 
 const zh: Record<string, string> = {
@@ -190,6 +198,9 @@ const zh: Record<string, string> = {
   'app.inspect': '检查',
   'app.compare': '对比',
   'app.fit': '适应窗口',
+  'app.export': '导出 PNG',
+  'app.exported': '已保存 {name}',
+  'app.exportFailed': '导出失败：{reason}',
   'app.dark': '深色',
   'app.light': '浅色',
   'app.openFiles': '打开文件',
@@ -222,6 +233,9 @@ const zh: Record<string, string> = {
   'viewer.b': 'B 参考',
   'viewer.referenceImage': '参考图像',
   'viewer.compareMode': '对比视图模式',
+  'viewer.sideBySide': '并排',
+  'viewer.difference': '差异',
+  'viewer.blink': '闪烁',
   'viewer.fitEach': '各自适应',
   'viewer.linkViews': '同坐标、同倍率联动',
   'viewer.locked': '已锁定',
@@ -284,6 +298,7 @@ const zh: Record<string, string> = {
   'panel.standardImage': '标准图片，由浏览器直接解码',
 
   'display.heading': '显示',
+  'display.perFile': '这些设置随该文件单独保存',
   'display.demosaicMode': '显示类型',
   'display.gray': '灰度显示',
   'display.mosaic': '拜尔显示',
@@ -360,6 +375,7 @@ const zh: Record<string, string> = {
   'error.textureLimit': '图像 {width}×{height} 超出显卡的纹理上限 {limit}，暂不支持分块显示',
   'error.textureCreate': '显卡无法创建 {width}×{height} 的图像缓冲',
   'error.strideLimit': '数据每行 {stride} 字节、共 {rows} 行，超出显卡的纹理上限 {limit}，暂不支持分块显示',
+  'error.exportFailed': '画布没有输出图像',
 };
 
 const tables: Record<Locale, Record<string, string>> = { en, zh };

@@ -20,12 +20,13 @@ test.describe('boot', () => {
   test('answers the init message by fetching the document URI', async ({ page }) => {
     const requested = [];
     page.on('request', request => {
-      if (request.url().endsWith('.raw')) requested.push(request.url());
+      const { pathname } = new URL(request.url());
+      if (pathname.endsWith('.raw')) requested.push(pathname);
     });
 
     await openWebview(page);
     await expect(page.locator('canvas')).toBeVisible();
-    await expect.poll(() => requested.some(url => url.endsWith(LENA.name))).toBe(true);
+    await expect.poll(() => requested.some(path => path.endsWith(LENA.name))).toBe(true);
   });
 
   test('the browser build without a host shows the empty state', async ({ page }) => {

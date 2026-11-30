@@ -114,6 +114,31 @@ function sizeOf(source: FrameSource): [number, number] {
 }
 
 /**
+ * The image at its own resolution with the display settings applied, as PNG bytes.
+ *
+ * A detached canvas is drawn into through a throwaway renderer, so the export is
+ * independent of the zoom and pan on screen and leaves the visible view alone.
+ * Standard images are already display-ready and are written back as they are.
+ */
+export async function renderPng(source: FrameSource, params: FrameParams): Promise<Blob> {
+  const [width, height] = sizeOf(source);
+  if (width <= 0 || height <= 0) throw new AppError('error.zeroSize');
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const renderer = new RawRenderer(canvas);
+  try {
+    renderer.setSource(source);
+    renderer.draw(params, { scaleX: 1, scaleY: 1, x: 0, y: 0 });
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new AppError('error.exportFailed');
+    return blob;
+  } finally {
+    renderer.dispose();
+  }
+}
+
+/**
  * Draws raw, YUV or decoded images to a canvas with WebGL2.
  *
  * The file's bytes sit in one texture that the shaders address by byte offset. Changing a setting

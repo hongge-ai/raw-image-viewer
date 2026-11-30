@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { RawImageDocument } from './document';
 import { CONFIG_KEYS, VIEW_TYPE_BIN, isViewableFile } from '../shared/constants';
-import { WebviewMessage, ResponseMessage, SiblingFile } from '../shared/types';
+import { WebviewMessage, ResponseMessage, SavePngMessage, SiblingFile } from '../shared/types';
 
 /**
  * RAW图像查看器提供者
@@ -73,8 +73,69 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
     webviewPanel.webview.onDidReceiveMessage(e => this.onMessage(document, webviewPanel, e));
 
     // 清理资源
+    const watcher = this.watchFolder(document, webviewPanel);
     webviewPanel.onDidDispose(() => {
+      watcher.dispose();
       this.webviewPanelMap.delete(document.uri.toString());
+    });
+  }
+
+  /**
+   * Reports the folder's files changing on disk, so a re-rendered frame replaces
+   * the one on screen without closing and reopening the editor.
+   *
+   * Writers usually touch a file several times in a row, so events are collected
+   * for a moment and sent as one batch of names and current sizes.
+   */
+  private watchFolder(document: RawImageDocument, panel: vscode.WebviewPanel): vscode.Disposable {
+    if (document.uri.scheme !== 'file') {
+      return new vscode.Disposable(() => undefined);
+    }
+    const folder = vscode.Uri.joinPath(document.uri, '..');
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '*'));
+    const pending = new Map<string, vscode.Uri>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const flush = async (): Promise<void> => {
+      timer = undefined;
+      const files: { name: string; size: number }[] = [];
+      for (const [name, uri] of pending) {
+        try {
+          files.push({ name, size: (await vscode.workspace.fs.stat(uri)).size });
+        } catch {
+          // The file went away between the event and the stat; the next open reports it.
+        }
+      }
+      pending.clear();
+      if (files.length) {
+        this.postMessage(panel, 'changed', { files });
+      }
+    };
+
+    const queue = (uri: vscode.Uri): void => {
+      const name = uri.path.split('/').pop() ?? '';
+      if (!isViewableFile(name)) {
+        return;
+      }
+      pending.set(name, uri);
+      if (timer) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(() => void flush(), 150);
+    };
+
+    const subscriptions = [
+      watcher.onDidChange(queue),
+      watcher.onDidCreate(queue),
+      watcher,
+    ];
+    return new vscode.Disposable(() => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+      for (const subscription of subscriptions) {
+        subscription.dispose();
+      }
     });
   }
 
@@ -149,6 +210,30 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
     return files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   }
 
+  /** Ask where the PNG goes, then write the bytes the webview rendered. */
+  private async savePng(document: RawImageDocument, message: SavePngMessage): Promise<void> {
+    const folder = vscode.Uri.joinPath(document.uri, '..');
+    const target = await vscode.window.showSaveDialog({
+      defaultUri: vscode.Uri.joinPath(folder, message.body.name),
+      filters: { PNG: ['png'] },
+    });
+    if (!target) {
+      return;
+    }
+    try {
+      await vscode.workspace.fs.writeFile(target, new Uint8Array(Buffer.from(message.body.base64, 'base64')));
+      const name = target.fsPath.split(/[\\/]/).pop() ?? message.body.name;
+      void vscode.window.showInformationMessage(
+        vscode.env.language.toLowerCase().startsWith('zh') ? `已保存 ${name}` : `Saved ${name}`
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      void vscode.window.showErrorMessage(
+        vscode.env.language.toLowerCase().startsWith('zh') ? `无法保存图片：${reason}` : `Could not save the image: ${reason}`
+      );
+    }
+  }
+
   private onMessage(document: RawImageDocument, panel: vscode.WebviewPanel, message: WebviewMessage): void {
     switch (message.type) {
       case 'ready':
@@ -169,6 +254,10 @@ export class RawImageViewerProvider implements vscode.CustomReadonlyEditorProvid
             siblings: await this.listSiblings(panel.webview, document.uri)
           });
         })();
+        return;
+
+      case 'savePng':
+        void this.savePng(document, message as SavePngMessage);
         return;
 
       case 'response': {

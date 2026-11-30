@@ -29,7 +29,9 @@ export async function openWebview(page, options = {}) {
   const locale = options.locale ?? 'en';
 
   for (const file of files) {
-    await page.route(`**/${file.name}`, route =>
+    // The viewer fetches through a URI carrying a version query, so the match is
+    // on the path rather than the whole URL.
+    await page.route(url => url.pathname.endsWith(`/${file.name}`), route =>
       route.fulfill({ status: 200, contentType: 'application/octet-stream', body: file.bytes }));
   }
 

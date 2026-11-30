@@ -20,8 +20,10 @@ Camera, ISP and image-signal work constantly runs into files with no header: a s
 - **Byte-layout diagram**: a bit grid showing exactly which byte carries which pixel bit, including MIPI packing and padding
 - **Pixel readout**: hover to read any sample, click to lock it and see the bytes behind it
 - **Display controls**: levels with automatic range detection, exposure, gamma, white balance, four false-colour palettes, demosaicing modes, over/under-exposure highlighting
-- **Comparison**: open a second frame beside the first, either fitted independently or locked to the same position and zoom
-- **File sequence**: the folder of the open file is listed; arrow keys walk it
+- **Comparison**: open a second frame beside the first, either fitted independently or locked to the same position and zoom; or stack the two in one stage as a difference blend or a blink
+- **File sequence**: the folder of the open file is listed; arrow keys walk it, and a frame written to on disk reloads in place
+- **Per-file settings**: each file keeps its own levels, exposure, gamma and white balance, so a sequence of mixed formats does not carry one frame's display settings onto the next
+- **PNG export**: write the current frame at its own resolution with the display settings applied, ready for a report
 - **English and Chinese**, following the editor's display language
 
 ## Supported file names
@@ -64,7 +66,7 @@ A name with no usable size falls back to the resolution that best accounts for t
 
 ## Notes
 
-- Files are opened read-only; the extension never writes to them.
+- Files are opened read-only; the extension never writes to them. The PNG export is the one exception, and it only writes where you point it.
 - Very large frames are limited by the GPU texture size; the panel reports the limit instead of failing silently.
 - YUV files are treated as 8-bit planes, which is what 4:4:4, 4:2:2 and 4:2:0 captures in this viewer are expected to be.
 

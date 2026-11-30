@@ -40,6 +40,27 @@ export interface SiblingsMessage extends WebviewMessage {
   };
 }
 
+/**
+ * Files of the document's folder that changed on disk. The webview drops what it
+ * decoded for them, so the next look reads the new bytes.
+ */
+export interface ChangedMessage extends WebviewMessage {
+  type: 'changed';
+  body: {
+    files: { name: string; size: number }[];
+  };
+}
+
+/** The webview's view as a PNG, for the host to write wherever the user chooses. */
+export interface SavePngMessage extends WebviewMessage {
+  type: 'savePng';
+  body: {
+    name: string;
+    /** Base64 PNG bytes; JSON has no binary payload and a number array is far larger. */
+    base64: string;
+  };
+}
+
 export interface RefreshMessage extends WebviewMessage {
   type: 'refresh';
 }
