@@ -58,21 +58,13 @@ jobs:
         prerelease: false
         body: |
           ## RAW Image Viewer v${{ steps.get_version.outputs.version }}
-          
-          ### 功能特性
-          - 🖼️ RAW图像查看和处理
-          - 🎯 多种位深度支持 (8/10/12/14/16位)
-          - 📐 智能尺寸计算和常见宽高比匹配
-          - 🔍 图像缩放、平移、适应窗口
-          - 🎛️ 响应式控制面板UI
-          - 🎨 支持灰度、RGB、Bayer格式
-          
-          ### 技术架构
-          - Vue.js 3 + Composition API
-          - Canvas 2D图像渲染
-          - Pinia状态管理
-          - VS Code扩展集成
-          - Vite构建工具
+
+          See the [changelog](https://github.com/hongge-ai/raw-image-viewer/blob/main/docs/CHANGELOG.md) for what changed.
+
+          - Headerless RAW and YUV, MIPI RAW10/12/14 packing, all four Bayer phases
+          - Twelve YUV layouts, BT.601/BT.709, limited and full range
+          - Pixel readout, byte-layout diagram, locked A/B comparison
+          - English and Chinese interface
         files: ./raw-image-viewer-${{ steps.get_version.outputs.version }}.vsix
     
     - name: Publish to VS Code Marketplace
